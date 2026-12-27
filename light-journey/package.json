@@ -1,0 +1,14 @@
+{
+  "name": "light-journey-regression",
+  "private": true,
+  "scripts": {
+    "test": "npm run test:core && npm run test:browser",
+    "test:core": "node --test tests/core.test.cjs",
+    "test:browser": "node --test tests/browser.test.cjs",
+    "build:offline-baseline": "node tests/local-game.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1",
+    "three": "0.160.1"
+  }
+}
