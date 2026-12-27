@@ -1,0 +1,23 @@
+dialog, #results {
+  color: #3b5559;
+  background: #f6f0df;
+  border: 1px solid #aebfbd;
+  border-radius: 10px;
+  padding: 1.25rem;
+  max-width: min(20rem, 88vw);
+}
+
+dialog::backdrop { background: #3b55594d; }
+dialog h2, #results h2 { margin-top: 0; font-weight: 400; }
+dialog label { display: block; margin-block: .8rem; }
+dialog button, #results button {
+  width: auto;
+  min-height: 2rem;
+  height: auto;
+  padding: .35rem .7rem;
+  color: #3b5559;
+  border-radius: 5px;
+  font: inherit;
+  margin: .15rem;
+}
+#results { position: fixed; top: 7%; right: 7%; z-index: 2; }

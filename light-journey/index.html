@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>光的旅程</title>
+</head>
+<body>
+  <header><small>A JOURNEY OF LIGHT</small><h1>光的旅程</h1><div id="chapter"></div></header><p id="narration" role="heading" aria-level="2"></p><footer><div id="dots"></div><nav><button id="music" title="背景音乐" aria-label="开关钢琴背景音乐" aria-pressed="false">♫</button><button id="sound" title="全部声音" aria-label="开关全部声音" aria-pressed="false">♪</button><button id="restart" aria-label="重开当前关卡">↻</button><button id="pause" title="暂停" aria-label="暂停">Ⅱ</button></nav></footer><div id="veil"></div><div id="error">三维场景未能加载，请检查浏览器的 WebGL 支持后刷新。</div>
+  <dialog id="pause-menu" aria-labelledby="pause-title">
+    <h2 id="pause-title">游戏暂停</h2>
+    <label>音量 <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+    <label>画质 <select id="quality"><option value="standard">标准</option><option value="performance">性能优先</option></select></label>
+    <label><input id="vibration" type="checkbox"> 误触振动</label>
+    <button id="resume">继续</button>
+    <button id="open-start">开始界面</button>
+  </dialog>
+  <dialog id="start-menu" aria-labelledby="start-title">
+    <h2 id="start-title">光的旅程</h2>
+    <button id="continue-game">继续旅程</button>
+    <button id="start-new">从初光开始</button>
+  </dialog>
+  <aside id="results" hidden aria-labelledby="results-title">
+    <h2 id="results-title">光已归来</h2>
+    <button id="review-chapters">观赏场景</button>
+    <button id="results-start">开始界面</button>
+  </aside>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

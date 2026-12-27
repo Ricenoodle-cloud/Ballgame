@@ -1,2 +1,21 @@
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
-(async()=>{const source=path.resolve(__dirname,'../Light-Journey.html');let html=await fs.readFile(source,'utf8');const url='https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js';const response=await fetch(url);if(!response.ok)throw Error('Three.js download failed: '+response.status);let js=await response.text();if(!js.includes('REVISION')||js.length<500000)throw Error('Unexpected Three.js response');const remote=/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.160\.1\/build\/three\.min\.js"[^>]*><\/script>/;if(!remote.test(html))throw Error('Expected pinned Three.js tag missing');html=html.replace(remote,()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>');if(/<script[^>]*\bsrc=/.test(html))throw Error('Offline HTML still has a remote script');await fs.mkdir(path.join(__dirname,'app'),{recursive:true});await fs.writeFile(path.join(__dirname,'app/index.html'),html);console.log('Offline game prepared, Three.js SHA-256: '+crypto.createHash('sha256').update(js).digest('hex'));})();
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+async function stageWebBuild() {
+  const build = path.join(__dirname, '../dist/web');
+  const target = path.join(__dirname, 'app');
+  const entries = await fs.readdir(build);
+  assert.deepEqual(entries, ['index.html'], 'The production build must be a self-contained HTML file');
+  const html = await fs.readFile(path.join(build, 'index.html'), 'utf8');
+  assert.ok(!/<script\b[^>]*\bsrc\s*=/i.test(html), 'The production HTML requires an external script');
+  const targetPath = path.join(target, 'index.html');
+  await fs.mkdir(target, { recursive: true });
+  await fs.copyFile(path.join(build, 'index.html'), targetPath);
+  console.log(`Staged the shared production build at ${targetPath}`);
+}
+
+stageWebBuild().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

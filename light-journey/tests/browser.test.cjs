@@ -6,6 +6,7 @@ const { test } = require('node:test');
 const { chromium } = require('playwright');
 const { offlineHtml, version } = require('./local-game.cjs');
 const levels = require('./levels.snapshot.json');
+const original = process.env.LIGHT_JOURNEY_TEST_ORIGINAL === '1';
 
 const browserRoutes = [
   'g',
@@ -137,8 +138,8 @@ async function sampleSignal(page, ms) {
   }, ms);
 }
 
-test('Chromium uses original gameplay with the local Three.js build', { timeout: 360000 }, async (t) => {
-  const html = offlineHtml();
+test(`Chromium replays the ${original ? 'original' : 'modular'} game with local Three.js`, { timeout: 360000 }, async (t) => {
+  const html = original ? offlineHtml() : await fs.readFile(path.join(__dirname, '../dist/web/index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc\s*=/gi)];
   assert.equal(scripts.length, 0, 'Offline fixture must contain no external script tags');
   await fs.mkdir(artifacts, { recursive: true });
@@ -193,7 +194,7 @@ test('Chromium uses original gameplay with the local Three.js build', { timeout:
   const page = await newPage();
   await open(page, url);
   await t.test('loads exactly Three.js r160 and shows all ten chapter buttons', async () => {
-    assert.equal(await page.evaluate(() => THREE.REVISION), '160');
+    assert.equal(await page.evaluate(() => window.__LIGHT__.revision ?? window.THREE?.REVISION), '160');
     assert.equal(await page.locator('#dots button').count(), levels.length);
   });
 
@@ -304,6 +305,31 @@ test('Chromium uses original gameplay with the local Three.js build', { timeout:
       await offline.close();
     }
   });
+
+  if (!original) {
+    await t.test('pause freezes movement; start menu and persisted settings load correctly', async () => {
+      await page.locator('[data-level="0"]').click();
+      await clickScene(page, 'g');
+      await page.locator('#pause').click();
+      await page.locator('#pause-menu[open]').waitFor();
+      const position = await page.evaluate(() => window.__LIGHT__.game.player);
+      assert.equal(await page.evaluate(() => window.__LIGHT__.game.moving), true);
+      await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(() => window.__LIGHT__.game.player), position);
+      await page.locator('#quality').selectOption('performance');
+      await page.locator('#vibration').uncheck();
+      await page.locator('#open-start').click();
+      await page.locator('#start-menu[open]').waitFor();
+      await page.locator('#start-new').click();
+      assert.equal(await page.evaluate(() => window.__LIGHT__.game.player), 's');
+      await page.reload();
+      await verifyLoaded(page);
+      await page.locator('#pause').click();
+      assert.equal(await page.locator('#quality').inputValue(), 'performance');
+      assert.equal(await page.locator('#vibration').isChecked(), false);
+      await page.locator('#resume').click();
+    });
+  }
 
   await t.test('pointer gesture unlocks music, error sound plays with music off, and master mute silences both', async (audioTest) => {
     const audioPage = await newPage();

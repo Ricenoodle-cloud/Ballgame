@@ -1,0 +1,70 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { test } = require('node:test');
+const { chromium } = require('playwright');
+const { offlineHtml } = require('./local-game.cjs');
+const levels = require('./levels.snapshot.json');
+
+const crop = { x: 134, y: 188, width: 692, height: 324 };
+
+test('all ten original camera compositions match the modular production build', { timeout: 180000 }, async t => {
+  const modularHtml = await fs.readFile(path.join(__dirname, '../dist/web/index.html'), 'utf8');
+  const browser = await chromium.launch({
+    executablePath: process.env.LIGHT_JOURNEY_CHROMIUM_PATH || undefined,
+    args: ['--enable-unsafe-swiftshader'],
+  });
+  t.after(() => browser.close());
+  const pages = [];
+  for (const html of [offlineHtml(), modularHtml]) {
+    const context = await browser.newContext({ offline: true, viewport: { width: 960, height: 640 }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.setContent(html);
+    await page.waitForFunction(() => Boolean(window.__LIGHT__));
+    pages.push(page);
+  }
+
+  for (const [index, level] of levels.entries()) {
+    await t.test(level.name, async () => {
+      const frames = [];
+      for (const page of pages) {
+        await page.bringToFront();
+        // Both renderers start each level with the same ambient seed.
+        await page.evaluate(() => {
+          let seed = 417;
+          Math.random = () => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed / 0x100000000;
+          };
+        });
+        await page.locator(`[data-level="${index}"]`).click();
+        assert.equal(await page.locator('#narration').textContent(), level.poem);
+        frames.push((await page.screenshot({ clip: crop })).toString('base64'));
+      }
+
+      const difference = await pages[1].evaluate(async ({ frames, width, height }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const pixels = [];
+        for (const frame of frames) {
+          const img = new Image();
+          img.src = `data:image/png;base64,${frame}`;
+          await img.decode();
+          ctx.drawImage(img, 0, 0);
+          pixels.push(ctx.getImageData(0, 0, width, height).data);
+        }
+        let changed = 0;
+        for (let i = 0; i < pixels[0].length; i += 4) {
+          const delta = Math.abs(pixels[0][i] - pixels[1][i]) + Math.abs(pixels[0][i + 1] - pixels[1][i + 1]) +
+            Math.abs(pixels[0][i + 2] - pixels[1][i + 2]);
+          if (delta > 36) changed++;
+        }
+        return changed / (width * height);
+      }, { frames, width: crop.width, height: crop.height });
+      t.diagnostic(`Chapter ${index + 1} ${level.name}: ${(difference * 100).toFixed(3)}% changed pixels`);
+      assert.ok(difference < .01, `More than 1% of the scene changed in ${level.name}`);
+    });
+  }
+});
