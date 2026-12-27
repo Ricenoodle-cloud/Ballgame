@@ -3,46 +3,69 @@ import { GameState } from './game-state.ts';
 
 interface SessionEvents {
   veil(visible: boolean): void;
-  finish(): void;
+  finish(seconds: number): void;
 }
 
 export class Session {
   readonly game: GameState;
   #paused = false;
-  #transition = false;
+  #results = false;
+  #transition: number | null = null;
+  #elapsed = 0;
+  readonly #events: SessionEvents;
 
-  constructor(index: number, private readonly events: SessionEvents) {
+  constructor(index: number, events: SessionEvents) {
     this.game = new GameState(index);
+    this.#events = events;
   }
 
   get paused() { return this.#paused; }
-  get transitioning() { return this.#transition; }
+  get transitioning() { return this.#transition !== null; }
+  get elapsed() { return this.#elapsed; }
 
   setPaused(paused: boolean): void {
-    if (!this.#transition) this.#paused = paused;
+    this.#paused = paused;
   }
 
   select(index: number): boolean {
-    if (this.#transition) return false;
+    if (this.transitioning) return false;
     this.#paused = false;
+    this.#results = false;
+    this.#elapsed = 0;
     this.game.load(index);
     return true;
   }
 
-  finishFrame(): void {
-    const game = this.game;
-    if (this.#paused || this.#transition || !game.complete || game.clock < 1.9 || game.finished) return;
-    if (game.index === LEVELS.length - 1) {
-      game.advance();
-      this.events.finish();
+  next(): boolean {
+    if (!this.#results || this.transitioning || this.game.finished) return false;
+    this.#paused = false;
+    this.#transition = .42;
+    this.#events.veil(true);
+    return true;
+  }
+
+  tick(dt: number, elapsedSeconds: number): void {
+    if (this.#paused) return;
+    if (!this.game.complete) this.#elapsed += elapsedSeconds;
+    this.game.tick(dt);
+  }
+
+  finishFrame(dt: number): void {
+    if (this.#paused) return;
+    if (this.#transition !== null) {
+      this.#transition -= dt;
+      if (this.#transition > 0) return;
+      this.#transition = null;
+      this.#results = false;
+      this.#elapsed = 0;
+      this.game.advance();
+      this.#events.veil(false);
       return;
     }
-    this.#transition = true;
-    this.events.veil(true);
-    setTimeout(() => {
-      game.advance();
-      this.events.veil(false);
-      this.#transition = false;
-    }, 420);
+    if (this.#results || !this.game.complete || this.game.clock < 1.9) return;
+    this.#results = true;
+    if (this.game.index === LEVELS.length - 1) this.game.advance();
+    this.#paused = true;
+    this.#events.finish(this.#elapsed);
   }
 }

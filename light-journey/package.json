@@ -2,15 +2,16 @@
   "name": "light-journey",
   "private": true,
   "scripts": {
-    "test": "npm run test:core && npm run build && npm run test:browser && npm run test:visual",
-    "test:core": "node --test tests/core.test.cjs tests/storage.test.cjs",
+    "test": "npm run test:core && npm run build && npm run test:browser && npm run test:visual && npm run test:interface",
+    "test:core": "node --test tests/core.test.cjs tests/storage.test.cjs tests/session.test.cjs",
     "test:browser": "node --test tests/browser.test.cjs",
     "build:offline-baseline": "node tests/local-game.cjs",
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "test:visual": "node --test tests/visual-parity.test.cjs"
+    "test:visual": "node --test tests/visual-parity.test.cjs",
+    "test:interface": "node --test tests/interface.test.cjs"
   },
   "devDependencies": {
     "@types/three": "0.160.0",

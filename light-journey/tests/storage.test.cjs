@@ -54,7 +54,7 @@ test('invalid profile fields are normalized and a completed chapter keeps its re
   };
   const { profile } = decodeProfile(JSON.stringify(source));
   assert.equal(profile.progress.lastLevelId, 'first-light');
-  assert.deepEqual(profile.settings, { quality: 'standard', masterVolume: 1, musicEnabled: true, soundEnabled: true, vibration: false });
+  assert.deepEqual(profile.settings, { quality: 'standard', masterVolume: 1, musicVolume: 1, sfxVolume: 1, musicEnabled: true, soundEnabled: true, vibration: false });
   assert.deepEqual(profile.achievements, ['finish']);
   assert.equal(profile.currency.balance, 0);
   assert.deepEqual(profile.cosmetics, { owned: ['base'], equipped: null });
@@ -77,4 +77,33 @@ test('storage denial leaves progress usable in memory', () => {
   recordCompletion(profile, 0);
   assert.equal(store.save(profile), false);
   assert.equal(profile.progress.levels['first-light'].completed, true);
+});
+
+
+test('old chapter access is retained when the player revisits an earlier chapter', () => {
+  const { chapterStatus, preserveChapterAccess } = require('../src/storage/profile.ts');
+  const profile = newProfile('star-trail');
+  preserveChapterAccess(profile);
+  profile.progress.lastLevelId = 'first-light';
+  assert.equal(chapterStatus(profile, 7), 'available');
+  assert.equal(chapterStatus(profile, 8), 'locked');
+  assert.equal(profile.progress.levels['star-trail'].completed, false);
+});
+
+test('phase-three settings load with the original mix and persist independent gains and onboarding', () => {
+  const profile = newProfile();
+  const old = { ...profile, settings: { ...profile.settings } };
+  delete old.settings.musicVolume;
+  delete old.settings.sfxVolume;
+  delete old.tutorialSeen;
+  const { profile: migrated } = decodeProfile(JSON.stringify(old));
+  assert.equal(migrated.settings.musicVolume, 1);
+  assert.equal(migrated.settings.sfxVolume, 1);
+  assert.equal(migrated.tutorialSeen, false);
+  const store = createSaveStore(memory());
+  migrated.settings.musicVolume = .35;
+  migrated.settings.sfxVolume = .65;
+  migrated.tutorialSeen = true;
+  assert.equal(store.save(migrated), true);
+  assert.deepEqual(store.load(), migrated);
 });

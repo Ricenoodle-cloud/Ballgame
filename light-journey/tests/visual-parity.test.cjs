@@ -19,7 +19,15 @@ test('all ten original camera compositions match the modular production build', 
   for (const html of [offlineHtml(), modularHtml]) {
     const context = await browser.newContext({ offline: true, viewport: { width: 960, height: 640 }, reducedMotion: 'reduce' });
     const page = await context.newPage();
-    await page.setContent(html);
+    if (html === modularHtml) {
+      await page.addInitScript(() => localStorage.setItem('light-journey-level-v2', '9'));
+      await page.route('https://light-journey.test/', route => route.fulfill({ contentType: 'text/html', body: html }));
+      await page.goto('https://light-journey.test/');
+      await page.locator('#continue-game').click();
+      await page.locator('#tutorial-skip').click();
+    } else {
+      await page.setContent(html);
+    }
     await page.waitForFunction(() => Boolean(window.__LIGHT__));
     pages.push(page);
   }
@@ -37,7 +45,10 @@ test('all ten original camera compositions match the modular production build', 
             return seed / 0x100000000;
           };
         });
+        const modular = page === pages[1];
+        if (modular) await page.locator('#game-map').click();
         await page.locator(`[data-level="${index}"]`).click();
+        if (modular) await page.locator('#map-play').click();
         assert.equal(await page.locator('#narration').textContent(), level.poem);
         frames.push((await page.screenshot({ clip: crop })).toString('base64'));
       }

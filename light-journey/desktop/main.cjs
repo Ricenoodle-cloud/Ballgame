@@ -39,9 +39,15 @@ async function verifyAudio(win, entry, consoleErrors) {
       const chapter = document.querySelector('#chapter').textContent;
       const launchPlayer = game.player;
       const openedIndex = game.index;
-      document.querySelector('[data-level="3"]').click();
-      const selectionWorked = game.index === 3 && game.player === 's';
-      document.querySelector('[data-level="' + openedIndex + '"]').click();
+      document.querySelector('#continue-game').click();
+      if (document.querySelector('#tutorial-menu').open) document.querySelector('#tutorial-skip').click();
+      document.querySelector('#game-map').click();
+      const map = document.querySelector('#map');
+      const chapterButton = map.querySelector('[data-level="' + openedIndex + '"]');
+      chapterButton.click();
+      const mapOpened = !map.hidden && map.querySelectorAll('[data-level]').length === 10;
+      document.querySelector('#map-play').click();
+      const selectionWorked = mapOpened && game.index === openedIndex && game.player === 's';
       music.set(true);
       music.schedule();
       const pianoRms = await peak(1600);

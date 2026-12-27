@@ -15,6 +15,7 @@ export interface Profile {
   player: { displayName: string };
   progress: { lastLevelId: LevelId; levels: Partial<Record<LevelId, LevelProgress>> };
   settings: GameSettings;
+  tutorialSeen: boolean;
   achievements: string[];
   currency: { balance: number };
   cosmetics: { owned: string[]; equipped: string | null };
@@ -29,6 +30,7 @@ export function newProfile(lastLevelId: LevelId = LEVEL_IDS[0]): Profile {
       levels: { [LEVEL_IDS[0]]: { unlocked: true, completed: false, stars: null, bestTimeMs: null } },
     },
     settings: { ...defaultSettings },
+    tutorialSeen: false,
     achievements: [],
     currency: { balance: 0 },
     cosmetics: { owned: [], equipped: null },
@@ -76,6 +78,7 @@ export function decodeProfile(serialized: string): { profile: Profile } | { futu
   const displayName = object(data.player).displayName;
   if (typeof displayName === 'string' && displayName.trim()) profile.player.displayName = displayName.trim().slice(0, 40);
   profile.settings = normalizeSettings(data.settings);
+  profile.tutorialSeen = data.tutorialSeen === true;
   profile.achievements = idList(data.achievements);
   const balance = object(data.currency).balance;
   profile.currency.balance = nonnegativeInteger(balance) ? balance : 0;
@@ -97,5 +100,26 @@ export function recordCompletion(profile: Profile, index: number): void {
   const next = LEVEL_IDS[index + 1];
   if (next && !levels[next]?.unlocked) {
     levels[next] = { completed: false, stars: null, bestTimeMs: null, ...levels[next], unlocked: true };
+  }
+}
+
+
+// Returning players retain access to the chapters reached before locks were introduced.
+export function chapterStatus(profile: Profile, index: number): 'completed' | 'available' | 'locked' {
+  const id = LEVEL_IDS[index];
+  if (!id) return 'locked';
+  const progress = profile.progress.levels[id];
+  if (progress?.completed) return 'completed';
+  return progress?.unlocked || index <= LEVEL_IDS.indexOf(profile.progress.lastLevelId)
+    ? 'available' : 'locked';
+}
+
+export function preserveChapterAccess(profile: Profile): void {
+  const last = LEVEL_IDS.indexOf(profile.progress.lastLevelId);
+  for (const id of LEVEL_IDS.slice(0, last + 1)) {
+    const progress = profile.progress.levels[id];
+    if (!progress?.unlocked) {
+      profile.progress.levels[id] = { completed: false, stars: null, bestTimeMs: null, ...progress, unlocked: true };
+    }
   }
 }

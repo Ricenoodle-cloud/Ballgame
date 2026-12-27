@@ -2,29 +2,128 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>光的旅程</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#102b29">
+  <title>光的旅程 · A Journey of Light</title>
 </head>
-<body>
-  <header><small>A JOURNEY OF LIGHT</small><h1>光的旅程</h1><div id="chapter"></div></header><p id="narration" role="heading" aria-level="2"></p><footer><div id="dots"></div><nav><button id="music" title="背景音乐" aria-label="开关钢琴背景音乐" aria-pressed="false">♫</button><button id="sound" title="全部声音" aria-label="开关全部声音" aria-pressed="false">♪</button><button id="restart" aria-label="重开当前关卡">↻</button><button id="pause" title="暂停" aria-label="暂停">Ⅱ</button></nav></footer><div id="veil"></div><div id="error">三维场景未能加载，请检查浏览器的 WebGL 支持后刷新。</div>
+<body data-screen="home">
+  <main id="home" class="home">
+    <div class="home-shade"></div>
+    <div class="home-content">
+      <div class="wordmark"><span class="emblem" aria-hidden="true"></span><span>A JOURNEY OF LIGHT</span></div>
+      <h1>光的旅程</h1>
+      <p class="home-line">循着微光，穿过浮空的十重梦境。</p>
+      <div class="home-actions">
+        <button class="action primary" id="continue-game"><span>继续旅程<small id="continue-label"></small></span><span aria-hidden="true">→</span></button>
+        <button class="action" id="start-new">开始新旅程<span aria-hidden="true">↗</span></button>
+        <button class="action" id="open-map">章节地图<span aria-hidden="true">◇</span></button>
+      </div>
+      <div class="home-utility">
+        <button class="text-button" data-command="settings">游戏设置</button>
+        <button class="text-button" id="open-about">游戏介绍与制作人员</button>
+      </div>
+    </div>
+    <div class="art-caption" aria-hidden="true"><i></i> 浮光之境</div>
+  </main>
+
+  <div id="game-hud" hidden>
+    <header class="game-header"><div class="game-brand">A JOURNEY OF LIGHT</div><div id="chapter"></div></header>
+    <p id="narration" role="heading" aria-level="2"></p>
+    <footer class="game-footer">
+      <button id="game-map" class="hud-map"><span class="emblem" aria-hidden="true"></span><span>章节地图<small id="chapter-progress"></small></span></button>
+      <nav aria-label="关卡控制">
+        <button id="music" title="背景音乐" aria-label="开关背景音乐" aria-pressed="false">♫</button>
+        <button id="sound" title="全部声音" aria-label="开关全部声音" aria-pressed="false">♪</button>
+        <button id="restart" title="重玩关卡" aria-label="重玩关卡">↻</button>
+        <button id="pause" title="暂停" aria-label="暂停">Ⅱ</button>
+      </nav>
+    </footer>
+  </div>
+
+  <section id="map" class="map-screen" hidden aria-labelledby="map-title">
+    <header class="map-header"><div><p class="eyebrow">THE LIGHT TRAIL</p><h1 id="map-title">章节地图</h1></div>
+      <button class="text-button back" id="map-back">← 返回</button></header>
+    <div class="map-content">
+      <div id="map-chapters"></div>
+      <aside class="map-detail" aria-live="polite">
+        <span id="map-detail-status" class="status-pill"></span>
+        <h2 id="map-detail-title"></h2>
+        <p id="map-detail-poem" class="map-poem"></p>
+        <p id="map-detail-description"></p>
+        <button id="map-play" class="action primary">进入关卡<span aria-hidden="true">→</span></button>
+      </aside>
+    </div>
+  </section>
+
   <dialog id="pause-menu" aria-labelledby="pause-title">
-    <h2 id="pause-title">游戏暂停</h2>
-    <label>音量 <input id="volume" type="range" min="0" max="1" step="0.05"></label>
-    <label>画质 <select id="quality"><option value="standard">标准</option><option value="performance">性能优先</option></select></label>
-    <label><input id="vibration" type="checkbox"> 误触振动</label>
-    <button id="resume">继续</button>
-    <button id="open-start">开始界面</button>
+    <p class="eyebrow">JOURNEY PAUSED</p><h2 id="pause-title">旅程暂停</h2>
+    <div class="panel-actions">
+      <button class="action primary" id="resume">继续旅程 <span aria-hidden="true">→</span></button>
+      <button class="action" data-command="restart">重新开始关卡</button>
+      <button class="action" data-command="map">返回关卡地图</button>
+      <button class="action" data-command="settings">游戏设置</button>
+      <button class="action" data-command="help">操作说明</button>
+      <button class="text-button" data-command="home">返回标题界面</button>
+    </div>
   </dialog>
-  <dialog id="start-menu" aria-labelledby="start-title">
-    <h2 id="start-title">光的旅程</h2>
-    <button id="continue-game">继续旅程</button>
-    <button id="start-new">从初光开始</button>
+
+  <dialog id="restart-menu" aria-labelledby="restart-title">
+    <p class="eyebrow">RESTART CHAPTER</p><h2 id="restart-title">重新开始这一关？</h2>
+    <p>角色、机关和光板将回到本关的初始状态。</p>
+    <div class="panel-actions"><button class="action primary" id="confirm-restart">重新开始</button><button class="action" data-command="back">取消</button></div>
   </dialog>
-  <aside id="results" hidden aria-labelledby="results-title">
-    <h2 id="results-title">光已归来</h2>
-    <button id="review-chapters">观赏场景</button>
-    <button id="results-start">开始界面</button>
-  </aside>
+
+  <dialog id="settings-menu" aria-labelledby="settings-title">
+    <p class="eyebrow">PREFERENCES</p><h2 id="settings-title">游戏设置</h2>
+    <div class="settings-controls">
+      <label for="volume">总音量 <output id="volume-value"></output></label><input id="volume" type="range" min="0" max="1" step="0.05">
+      <label for="music-volume">背景音乐 <output id="music-volume-value"></output></label><input id="music-volume" type="range" min="0" max="1" step="0.05">
+      <label for="sfx-volume">交互音效 <output id="sfx-volume-value"></output></label><input id="sfx-volume" type="range" min="0" max="1" step="0.05">
+      <fieldset>
+        <legend>画质预设</legend>
+        <div class="segmented"><label><input type="radio" name="quality" value="standard">标准</label><label><input type="radio" name="quality" value="performance">性能优先</label></div>
+      </fieldset>
+      <label class="switch-line">误触振动<input id="vibration" type="checkbox" role="switch"></label>
+    </div>
+    <div class="panel-actions"><button class="action" data-command="help">操作说明</button><button class="text-button back" data-command="back">← 返回</button></div>
+  </dialog>
+
+  <dialog id="help-menu" aria-labelledby="help-title">
+    <p class="eyebrow">HOW TO PLAY</p><h2 id="help-title">操作说明</h2><ol id="help-steps" class="help-steps"></ol>
+    <button class="action" data-command="back">返回</button>
+  </dialog>
+
+  <dialog id="tutorial-menu" aria-labelledby="tutorial-title">
+    <p class="eyebrow">FIRST LIGHT <span id="tutorial-index"></span></p>
+    <div id="tutorial-symbol" class="tutorial-symbol" aria-hidden="true"></div>
+    <h2 id="tutorial-title"></h2><p id="tutorial-text"></p>
+    <div class="tutorial-actions">
+      <button class="text-button" id="tutorial-skip">跳过引导</button>
+      <button class="text-button" id="tutorial-prev">上一步</button>
+      <button class="action primary" id="tutorial-next">下一步</button>
+    </div>
+  </dialog>
+
+  <dialog id="about-menu" aria-labelledby="about-title">
+    <p class="eyebrow">ABOUT THE JOURNEY</p><h2 id="about-title">关于光的旅程</h2>
+    <p>一款关于连结与回望的 3D 解谜游戏。沿浮空石阶前行，用转桥、升降台和光板，为小旅人接起通往终点的路。</p>
+    <dl class="credits"><div><dt>原作与项目</dt><dd>Ricenoodle-cloud</dd></div><div><dt>图形引擎</dt><dd>Three.js</dd></div><div><dt>音乐与音效</dt><dd>游戏内实时合成</dd></div></dl>
+    <button class="action" data-command="back">返回</button>
+  </dialog>
+
+  <dialog id="results" aria-labelledby="results-title">
+    <p class="eyebrow">CHAPTER COMPLETE</p><div class="result-mark" aria-hidden="true">◇</div>
+    <h2 id="results-title"></h2><p id="results-poem"></p>
+    <dl class="result-details"><div><dt>旅程用时</dt><dd id="results-time"></dd></div><div><dt>已通关</dt><dd id="results-progress"></dd></div></dl>
+    <div class="panel-actions">
+      <button class="action primary" id="next-level">下一关 <span aria-hidden="true">→</span></button>
+      <button class="action" id="replay-level">重玩本关</button>
+      <button class="action" data-command="map">返回关卡地图</button>
+      <button class="text-button" data-command="home">返回标题界面</button>
+    </div>
+  </dialog>
+  <div id="veil" aria-hidden="true"></div>
+  <div id="error" role="alert">三维场景未能加载，请检查浏览器的 WebGL 支持后刷新。</div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

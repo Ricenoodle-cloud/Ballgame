@@ -8,7 +8,7 @@ import { createGameScene } from './scenes/game-scene.ts';
 import { normalizeSettings } from './settings/index.ts';
 import type { GameSettings } from './settings/index.ts';
 import { createSaveStore } from './storage/index.ts';
-import { recordCompletion } from './storage/profile.ts';
+import { chapterStatus, preserveChapterAccess, recordCompletion } from './storage/profile.ts';
 import { createUi } from './ui/index.ts';
 import './ui/original.css';
 import './ui/menu.css';
@@ -17,15 +17,26 @@ function bootstrap() {
   const platform = browserPlatform();
   const store = createSaveStore(platform.storage);
   const profile = store.load();
+  preserveChapterAccess(profile);
+  let entered = false;
   const sound = createAudio();
   const { audio, music } = sound;
 
   const ui = createUi({
-    select: index => { if (session.select(index)) void audio.unlock(); },
-    restart: () => { if (session.select(game.index)) void audio.unlock(); },
-    pause(paused) {
-      session.setPaused(paused);
-      return session.paused === paused;
+    select(index, fresh = true) {
+      if (chapterStatus(profile, index) === 'locked' || session.transitioning) return false;
+      if ((fresh || !entered || game.complete || index !== game.index) && !session.select(index)) return false;
+      entered = true;
+      void audio.unlock();
+      return true;
+    },
+    next: () => session.next(),
+    pause: paused => session.setPaused(paused),
+    canNavigate: () => !session.transitioning,
+    profile: () => profile,
+    finishTutorial() {
+      profile.tutorialSeen = true;
+      store.save(profile);
     },
     settings: applySettings,
     toggleMusic() {
@@ -47,7 +58,7 @@ function bootstrap() {
   }
 
   const view = createGameScene(hit => {
-    if (session.paused || session.transitioning) return;
+    if (!ui.inGame || session.paused || session.transitioning) return;
     void audio.unlock();
     if (!hit) {
       rejectPointer();
@@ -75,7 +86,7 @@ function bootstrap() {
     profile.settings = normalizeSettings({ ...previous, ...update });
     const settings = profile.settings;
     ui.showSettings(settings);
-    sound.configure(settings.soundEnabled, settings.musicEnabled, settings.masterVolume);
+    sound.configure(settings);
     if (previous.quality !== settings.quality) view.setQuality(settings.quality);
     store.save(profile);
   }
@@ -110,6 +121,7 @@ function bootstrap() {
   view.setQuality(profile.settings.quality);
   showLevel(game.index);
   applySettings({});
+  ui.showHome();
   document.addEventListener('pointerdown', () => {
     if (audio.enabled) void audio.unlock();
   }, { capture: true });
@@ -118,13 +130,18 @@ function bootstrap() {
   let last = performance.now();
   function frame(now: number) {
     requestAnimationFrame(frame);
-    const dt = Math.min((now - last) / 1000, .05);
+    const elapsed = (now - last) / 1000;
+    const dt = Math.min(elapsed, .05);
     last = now;
+    if (!ui.inGame) {
+      view.renderMenu(dt);
+      return;
+    }
     if (!session.paused) {
-      game.tick(dt);
+      session.tick(dt, elapsed);
       view.tick(game, dt, () => audio.play('step'), () => game.arrive());
       if (game.complete) view.showCompletion(game);
-      session.finishFrame();
+      session.finishFrame(dt);
     }
     view.render();
   }
@@ -134,6 +151,7 @@ function bootstrap() {
   Object.assign(window, { __LIGHT__: {
     get game(): Readonly<GameState> { return game; },
     LEVELS, audio, music, revision: REVISION,
+    get elapsed() { return session.elapsed; },
     project: (id: string) => view.project(game, id),
   } });
 }

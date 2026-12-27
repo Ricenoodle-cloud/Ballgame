@@ -7,6 +7,7 @@ import { buildMechanisms, nodePosition } from '../mechanisms/visuals.ts';
 import { box, createPalette, mesh, ring, road } from './geometry.ts';
 import { createPicking } from './picking.ts';
 import type { Hit, Mark } from './picking.ts';
+import { createTitleScene } from './start-scene.ts';
 
 interface SceneFrame {
   readonly level: Level;
@@ -29,6 +30,7 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const canvas = renderer.domElement;
+  let renderTitle: ReturnType<typeof createTitleScene> | undefined;
   document.body.prepend(canvas);
   const camera = new THREE.OrthographicCamera();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x9ca7bb, 2.5));
@@ -156,6 +158,10 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
   return {
     load, tick, pos, showCompletion,
     render: () => renderer.render(scene, camera),
+    renderMenu(dt: number) {
+      renderTitle ??= createTitleScene(renderer);
+      renderTitle(dt);
+    },
     shake: () => { deny = .35; },
     sparkle: (position: Position, kind: Spark) => effects.sparkle(position, kind),
     winSparkle() {
@@ -163,7 +169,15 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
       effects.sparkle([x, y + .6, z], 'win');
     },
     setQuality(quality: 'standard' | 'performance') {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'standard' ? 2 : 1));
+      const standard = quality === 'standard';
+      renderer.setPixelRatio(standard ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1) * .85);
+      const shadowSize = standard ? 2048 : 1024;
+      if (sun.shadow.mapSize.x !== shadowSize) {
+        sun.shadow.mapSize.set(shadowSize, shadowSize);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+        sun.shadow.needsUpdate = true;
+      }
       resize();
     },
     project(state: SceneFrame, id: string) {

@@ -28,6 +28,22 @@ const artifacts = path.join(__dirname, '..', 'dist', 'regression');
 const chapter = (index) => `${String(index + 1).padStart(2, '0')} / ${levels[index].name}`;
 const timings = { polling: 40, timeout: 15000 };
 
+async function leaveTitle(page, start = '#continue-game') {
+  if (original) return;
+  await page.locator(start).click();
+  if (await page.locator('#tutorial-menu').isVisible()) await page.locator('#tutorial-skip').click();
+}
+
+async function chooseLevel(page, index) {
+  if (!original) await page.locator('#game-map').click();
+  await page.locator(`[data-level="${index}"]`).click();
+  if (!original) await page.locator('#map-play').click();
+}
+
+async function nextChapter(page) {
+  if (!original) await page.locator('#next-level:visible').click();
+}
+
 async function open(page, url) {
   await page.goto(url);
   await verifyLoaded(page);
@@ -138,7 +154,7 @@ async function sampleSignal(page, ms) {
   }, ms);
 }
 
-test(`Chromium replays the ${original ? 'original' : 'modular'} game with local Three.js`, { timeout: 360000 }, async (t) => {
+test(`Chromium replays the ${original ? 'original' : 'modular'} game with local Three.js`, { timeout: 420000 }, async (t) => {
   const html = original ? offlineHtml() : await fs.readFile(path.join(__dirname, '../dist/web/index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc\s*=/gi)];
   assert.equal(scripts.length, 0, 'Offline fixture must contain no external script tags');
@@ -195,9 +211,19 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
   await open(page, url);
   await t.test('loads exactly Three.js r160 and shows all ten chapter buttons', async () => {
     assert.equal(await page.evaluate(() => window.__LIGHT__.revision ?? window.THREE?.REVISION), '160');
-    assert.equal(await page.locator('#dots button').count(), levels.length);
+    if (original) assert.equal(await page.locator('#dots button').count(), levels.length);
+    else {
+      await page.locator('#open-map').click();
+      assert.equal(await page.locator('#map .map-node').count(), levels.length);
+      assert.equal(await page.locator('[data-status="available"]').count(), 1);
+      assert.equal(await page.locator('[data-status="locked"]').count(), 9);
+      await page.locator('[data-level="9"]').click();
+      assert.equal(await page.locator('#map-play').isDisabled(), true);
+      await page.locator('#map-back').click();
+    }
   });
 
+  await leaveTitle(page);
   const effects = await page.evaluateHandle(() => {
     const { audio } = window.__LIGHT__;
     const observed = new Set();
@@ -212,11 +238,12 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
   for (const [index, level] of levels.entries()) {
     await t.test(`chapter ${index + 1} ${level.name}: poem, rendered frame, actual clicks and completion`, async () => {
       if ((await page.locator('#chapter').textContent()) !== chapter(index)) {
-        await page.locator(`[data-level="${index}"]`).click();
+        await chooseLevel(page, index);
       }
       await verifyScene(page, index);
       for (const action of browserRoutes[index]) await act(page, index, action);
       if (index < levels.length - 1) {
+        await nextChapter(page);
         await page.waitForFunction((next) => document.querySelector('#chapter').textContent === next,
           chapter(index + 1), timings);
         assert.equal(await page.evaluate(() => window.__LIGHT__.game.player), 's');
@@ -235,12 +262,23 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
     await effects.dispose();
   });
 
-  await t.test('selects, restarts and restores the selected or automatically advanced chapter', async () => {
-    await page.locator('[data-level="4"]').click();
+  await t.test('selects, restarts and restores the selected or advanced chapter', async () => {
+    if (!original) {
+      await page.locator('#results [data-command="map"]').click();
+      assert.equal(await page.locator('[data-status="completed"]').count(), 10);
+      await page.locator('[data-level="4"]').click();
+      await page.locator('#map-play').click();
+    } else await chooseLevel(page, 4);
     assert.equal(await page.locator('#chapter').textContent(), chapter(4));
     await act(page, 4, 'p');
     assert.deepEqual(await page.evaluate(() => window.__LIGHT__.game.states), [1]);
     await page.locator('#restart').click();
+    if (!original) {
+      await page.locator('#restart-menu [data-command="back"]').click();
+      assert.deepEqual(await page.evaluate(() => window.__LIGHT__.game.states), [1]);
+      await page.locator('#restart').click();
+      await page.locator('#confirm-restart').click();
+    }
     assert.deepEqual(await page.evaluate(() => ({
       node: window.__LIGHT__.game.player,
       states: window.__LIGHT__.game.states,
@@ -248,12 +286,15 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
     })), { node: 's', states: [0], collected: [] });
     await page.reload();
     await page.waitForFunction(() => Boolean(window.__LIGHT__), undefined, timings);
+    await leaveTitle(page);
     assert.equal(await page.locator('#chapter').textContent(), chapter(4));
-    await page.locator('[data-level="0"]').click();
+    await chooseLevel(page, 0);
     await act(page, 0, 'g');
+    await nextChapter(page);
     await page.waitForFunction(() => window.__LIGHT__.game.index === 1, undefined, timings);
     await page.reload();
     await page.waitForFunction(() => Boolean(window.__LIGHT__), undefined, timings);
+    await leaveTitle(page);
     assert.equal(await page.locator('#chapter').textContent(), chapter(1));
   });
 
@@ -299,7 +340,9 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
       await offline.setContent(html);
       await verifyLoaded(offline);
       assert.equal(await offline.evaluate(() => navigator.onLine), false);
+      await leaveTitle(offline);
       await act(offline, 0, 'g');
+      await nextChapter(offline);
       await offline.waitForFunction(() => window.__LIGHT__.game.index === 1, undefined, timings);
     } finally {
       await offline.close();
@@ -307,33 +350,37 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
   });
 
   if (!original) {
-    await t.test('pause freezes movement; start menu and persisted settings load correctly', async () => {
-      await page.locator('[data-level="0"]').click();
+    await t.test('pause freezes movement, game timer and an in-flight mechanism', async () => {
+      await chooseLevel(page, 0);
       await clickScene(page, 'g');
       await page.locator('#pause').click();
-      await page.locator('#pause-menu[open]').waitFor();
-      const position = await page.evaluate(() => window.__LIGHT__.game.player);
-      assert.equal(await page.evaluate(() => window.__LIGHT__.game.moving), true);
-      await page.waitForTimeout(500);
-      assert.equal(await page.evaluate(() => window.__LIGHT__.game.player), position);
-      await page.locator('#quality').selectOption('performance');
-      await page.locator('#vibration').uncheck();
-      await page.locator('#open-start').click();
-      await page.locator('#start-menu[open]').waitFor();
-      await page.locator('#start-new').click();
-      assert.equal(await page.evaluate(() => window.__LIGHT__.game.player), 's');
-      await page.reload();
-      await verifyLoaded(page);
-      await page.locator('#pause').click();
-      assert.equal(await page.locator('#quality').inputValue(), 'performance');
-      assert.equal(await page.locator('#vibration').isChecked(), false);
+      const snapshot = () => page.evaluate(() => {
+        const { game, elapsed } = window.__LIGHT__;
+        return { player: game.player, moving: game.moving, route: [...game.route], elapsed, clock: game.clock, rotating: game.rotating };
+      });
+      const paused = await snapshot();
+      assert.equal(paused.moving, true);
+      await page.waitForTimeout(650);
+      assert.deepEqual(await snapshot(), paused);
       await page.locator('#resume').click();
+      await page.waitForFunction(() => window.__LIGHT__.elapsed > 0.15, undefined, timings);
+      await chooseLevel(page, 1);
+      await clickScene(page, 'h');
+      await page.keyboard.press('Escape');
+      await page.locator('#pause-menu[open]').waitFor();
+      const bridge = await snapshot();
+      assert.ok(bridge.rotating);
+      await page.waitForTimeout(600);
+      assert.deepEqual(await snapshot(), bridge);
+      await page.locator('#resume').click();
+      await page.waitForFunction(() => window.__LIGHT__.game.states[0] === 1, undefined, timings);
     });
   }
 
   await t.test('pointer gesture unlocks music, error sound plays with music off, and master mute silences both', async (audioTest) => {
     const audioPage = await newPage();
     await open(audioPage, url);
+    await leaveTitle(audioPage);
     await audioPage.locator('canvas').click({ position: { x: 25, y: 180 } });
     await audioPage.waitForFunction(() => window.__LIGHT__.audio.ctx?.state === 'running', undefined, timings);
     // Let the error sound and its possible scheduling overlap decay before measuring music.
@@ -360,6 +407,35 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
     assert.equal(await audioPage.locator('#sound').getAttribute('aria-pressed'), 'false');
     const restoredRms = await sampleSignal(audioPage, 1000);
     assert.ok(restoredRms > 0.0001, `Restored audio RMS ${restoredRms}`);
+    if (!original) {
+      const waitAudioClock = async delta => {
+        const target = await audioPage.evaluate(delta => window.__LIGHT__.audio.ctx.currentTime + delta, delta);
+        await audioPage.waitForFunction(target => window.__LIGHT__.audio.ctx.currentTime >= target, target, timings);
+      };
+      await audioPage.locator('#pause').click();
+      await audioPage.locator('#pause-menu [data-command="settings"]').click();
+      await audioPage.locator('#music-volume').fill('0');
+      assert.equal(await audioPage.locator('#music-volume').inputValue(), '0');
+      await audioPage.locator('#settings-menu [data-command="back"]').click();
+      await audioPage.locator('#resume').click();
+      await waitAudioClock(.25);
+      const isolatedSilence = await sampleSignal(audioPage, 350);
+      assert.ok(isolatedSilence < 0.0001, `Music slider at zero: ${isolatedSilence}`);
+      await audioPage.mouse.click(25, 180);
+      const isolatedSfx = await sampleSignal(audioPage, 250);
+      assert.ok(isolatedSfx > 0.0001, `SFX still audible: ${isolatedSfx}`);
+      await audioPage.locator('#pause').click();
+      await audioPage.locator('#pause-menu [data-command="settings"]').click();
+      await audioPage.locator('#sfx-volume').fill('0');
+      assert.equal(await audioPage.locator('#sfx-volume').inputValue(), '0');
+      await audioPage.locator('#settings-menu [data-command="back"]').click();
+      await audioPage.locator('#resume').click();
+      await waitAudioClock(.25);
+      await audioPage.mouse.click(25, 180);
+      const isolatedMute = await sampleSignal(audioPage, 250);
+      assert.ok(isolatedMute < 0.0001, `SFX slider at zero: ${isolatedMute}`);
+      audioTest.diagnostic(JSON.stringify({ isolatedSilence, isolatedSfx, isolatedMute }));
+    }
     audioTest.diagnostic(JSON.stringify({ musicRms, musicOffRms, sfxRms, mutedRms, restoredRms }));
   });
 

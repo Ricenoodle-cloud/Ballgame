@@ -1,91 +1,262 @@
-import { LEVELS } from '../levels/index.ts';
+import { LEVELS, LEVEL_IDS } from '../levels/index.ts';
 import type { GameSettings } from '../settings/index.ts';
-import { bindStartScene } from '../scenes/start-scene.ts';
+import { chapterStatus } from '../storage/profile.ts';
+import type { Profile } from '../storage/profile.ts';
+import { chapters, describeLevel, guide } from './content.ts';
 
-function element<T extends HTMLElement>(id: string): T {
+type Screen = 'home' | 'game' | 'map';
+type Panel = 'pause-menu' | 'settings-menu' | 'help-menu' | 'about-menu' | 'restart-menu' | 'tutorial-menu' | 'results';
+type VolumeName = 'masterVolume' | 'musicVolume' | 'sfxVolume';
+
+function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
 interface UiActions {
-  select(index: number): void;
-  restart(): void;
-  pause(paused: boolean): boolean;
+  select(index: number, fresh?: boolean): boolean;
+  next(): boolean;
+  pause(paused: boolean): void;
+  canNavigate(): boolean;
   settings(update: Partial<GameSettings>): void;
   toggleMusic(): void;
   toggleSound(): void;
+  finishTutorial(): void;
+  profile(): Readonly<Profile>;
 }
 
+const states = { completed: '已通关', available: '可进入', locked: '待解锁' };
+const number = (index: number) => String(index + 1).padStart(2, '0');
+const uiVolumes: [VolumeName, string][] = [['masterVolume', 'volume'], ['musicVolume', 'music-volume'], ['sfxVolume', 'sfx-volume']];
+
 export function createUi(actions: UiActions) {
+  let screen: Screen = 'home';
+  let mapFrom: Screen = 'home';
+  let mapFromResult = false;
+  let panels: Panel[] = [];
+  let returnFocus: HTMLElement | null = null;
+  let mapIndex = 0;
+  let tutorialIndex = 0;
+  let gameIndex = 0;
+
   const chapter = element('chapter');
   const narration = element('narration');
-  const dots = element('dots');
   const veil = element('veil');
   const sound = element<HTMLButtonElement>('sound');
   const music = element<HTMLButtonElement>('music');
-  const pause = element<HTMLDialogElement>('pause-menu');
-  const results = element('results');
-  const volume = element<HTMLInputElement>('volume');
-  const quality = element<HTMLSelectElement>('quality');
-  const vibration = element<HTMLInputElement>('vibration');
+  const next = element<HTMLButtonElement>('next-level');
+  const mapPlay = element<HTMLButtonElement>('map-play');
 
-  function resume() {
-    if (!actions.pause(false)) return;
-    if (pause.open) pause.close();
-    start.close();
+  function focusLater(target: HTMLElement) {
+    requestAnimationFrame(() => { if (target.getClientRects().length) target.focus({ preventScroll: true }); });
   }
 
-  const start = bindStartScene({
-    resume,
-    restartJourney() {
-      resume();
-      actions.select(0);
-    },
-  });
-
-  function startScreen() {
-    if (!actions.pause(true)) return;
-    if (pause.open) pause.close();
-    results.hidden = true;
-    start.show();
+  function hideDialog() {
+    const active = panels.at(-1);
+    if (active) element<HTMLDialogElement>(active).close();
   }
 
-  function pauseScreen() {
-    if (!actions.pause(true)) return;
-    if (!pause.open) pause.showModal();
+  function clearDialogs() {
+    hideDialog();
+    panels = [];
+    returnFocus = null;
   }
 
-  element('pause').onclick = pauseScreen;
-  element('resume').onclick = resume;
-  element('open-start').onclick = startScreen;
-  element('results-start').onclick = startScreen;
-  element('review-chapters').onclick = () => { results.hidden = true; };
-  pause.addEventListener('cancel', event => {
-    event.preventDefault();
-    resume();
-  });
-  element('restart').onclick = actions.restart;
+  function showPanel(panel: Panel) {
+    if (panels.at(-1) === panel) return;
+    if (!panels.length) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    hideDialog();
+    panels.push(panel);
+    if (screen === 'game') actions.pause(true);
+    element<HTMLDialogElement>(panel).showModal();
+  }
+
+  function backPanel() {
+    const current = panels.at(-1);
+    if (!current || current === 'results') return;
+    if (current === 'tutorial-menu') {
+      actions.finishTutorial();
+    }
+    hideDialog();
+    panels.pop();
+    if (panels.length) element<HTMLDialogElement>(panels.at(-1)!).showModal();
+    else {
+      if (screen === 'game') actions.pause(false);
+      if (returnFocus) focusLater(returnFocus);
+      returnFocus = null;
+    }
+  }
+
+  function switchScreen(value: Screen) {
+    clearDialogs();
+    screen = value;
+    document.body.dataset.screen = value;
+    element('home').hidden = value !== 'home';
+    element('map').hidden = value !== 'map';
+    element('game-hud').hidden = value !== 'game';
+    actions.pause(value !== 'game');
+    if (value === 'home') {
+      element('continue-label').textContent = `${number(gameIndex)} / ${LEVELS[gameIndex].name}`;
+      focusLater(element('continue-game'));
+    }
+  }
+
+  function enter(index: number, fresh = true) {
+    if (!actions.select(index, fresh)) return;
+    switchScreen('game');
+    if (!actions.profile().tutorialSeen) {
+      tutorialIndex = 0;
+      renderTutorial();
+      showPanel('tutorial-menu');
+    }
+  }
+
+  function openMap() {
+    if (!actions.canNavigate()) return;
+    mapFrom = screen;
+    mapFromResult = panels.at(-1) === 'results';
+    switchScreen('map');
+    mapIndex = gameIndex;
+    updateMap();
+    focusLater(mapButtons[mapIndex]);
+  }
+
+  function closeMap() {
+    switchScreen(mapFrom);
+    if (mapFromResult) showPanel('results');
+    else if (mapFrom === 'game') focusLater(element('game-map'));
+  }
+
+  const mapButtons: HTMLButtonElement[] = [];
+  for (const section of chapters) {
+    const group = document.createElement('section');
+    group.className = 'chapter-group';
+    const label = document.createElement('h2');
+    label.textContent = section.title;
+    const trail = document.createElement('div');
+    trail.className = 'map-trail';
+    for (const [localIndex, id] of section.levelIds.entries()) {
+      const index = LEVEL_IDS.indexOf(id);
+      const mark = document.createElement('button');
+      mark.className = 'map-node';
+      mark.dataset.level = String(index);
+      mark.style.setProperty('--return-column', String(5 - localIndex % 5));
+      const gem = document.createElement('span');
+      gem.className = 'node-gem';
+      gem.setAttribute('aria-hidden', 'true');
+      const digit = document.createElement('i');
+      digit.textContent = number(index);
+      gem.append(digit);
+      const name = document.createElement('span');
+      name.className = 'node-name';
+      name.textContent = LEVELS[index].name;
+      const state = document.createElement('span');
+      state.className = 'node-state';
+      mark.append(gem, name, state);
+      mark.onclick = () => { mapIndex = index; updateMap(); };
+      trail.append(mark);
+      mapButtons[index] = mark;
+    }
+    group.append(label, trail);
+    element('map-chapters').append(group);
+  }
+
+  function updateMap() {
+    const profile = actions.profile();
+    for (const [index, node] of mapButtons.entries()) {
+      const status = chapterStatus(profile, index);
+      node.dataset.status = status;
+      node.dataset.current = String(index === gameIndex);
+      node.setAttribute('aria-pressed', String(index === mapIndex));
+      node.querySelector('.node-state')!.textContent = states[status];
+    }
+    const status = chapterStatus(profile, mapIndex);
+    const level = LEVELS[mapIndex];
+    element('map-detail-status').textContent = `${number(mapIndex)} · ${states[status]}`;
+    element('map-detail-title').textContent = level.name;
+    element('map-detail-poem').textContent = level.poem;
+    element('map-detail-description').textContent = describeLevel(LEVEL_IDS[mapIndex]);
+    mapPlay.disabled = status === 'locked';
+    mapPlay.firstChild!.textContent = status === 'locked' ? '通关上一关后解锁' : '进入关卡';
+  }
+
+  function renderTutorial() {
+    const step = guide[tutorialIndex];
+    element('tutorial-index').textContent = `${tutorialIndex + 1} / ${guide.length}`;
+    element('tutorial-title').textContent = step.title;
+    element('tutorial-text').textContent = step.text;
+    element('tutorial-symbol').textContent = step.symbol;
+    element<HTMLButtonElement>('tutorial-prev').disabled = tutorialIndex === 0;
+    element('tutorial-next').textContent = tutorialIndex === guide.length - 1 ? '开始探索' : '下一步';
+  }
+
+  for (const step of guide) {
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = step.title;
+    item.append(title, step.text);
+    element('help-steps').append(item);
+  }
+
+  element('continue-game').onclick = () => enter(gameIndex, false);
+  element('start-new').onclick = () => enter(0);
+  element('open-map').onclick = openMap;
+  element('game-map').onclick = openMap;
+  element('map-back').onclick = closeMap;
+  element('open-about').onclick = () => showPanel('about-menu');
+  mapPlay.onclick = () => enter(mapIndex);
+  element('pause').onclick = () => { if (actions.canNavigate()) showPanel('pause-menu'); };
+  element('restart').onclick = () => { if (actions.canNavigate()) showPanel('restart-menu'); };
+  element('resume').onclick = backPanel;
+  element('confirm-restart').onclick = () => enter(gameIndex);
+  element('replay-level').onclick = () => enter(gameIndex);
+  element('tutorial-skip').onclick = backPanel;
+  element('tutorial-prev').onclick = () => { if (tutorialIndex > 0) tutorialIndex--; renderTutorial(); };
+  element('tutorial-next').onclick = () => {
+    if (tutorialIndex === guide.length - 1) backPanel();
+    else { tutorialIndex++; renderTutorial(); }
+  };
+  next.onclick = () => { if (actions.next()) clearDialogs(); };
   sound.onclick = actions.toggleSound;
   music.onclick = actions.toggleMusic;
-  volume.oninput = () => actions.settings({ masterVolume: volume.valueAsNumber });
-  vibration.onchange = () => actions.settings({ vibration: vibration.checked });
-  quality.onchange = () => actions.settings({ quality: quality.value === 'performance' ? 'performance' : 'standard' });
 
-  const buttons = LEVELS.map((level, i) => {
-    const button = document.createElement('button');
-    button.className = 'dot';
-    button.dataset.level = String(i);
-    button.setAttribute('aria-label', `第${i + 1}关 ${level.name}`);
-    button.textContent = String(i + 1).padStart(2, '0');
-    button.onclick = () => actions.select(i);
-    return button;
+  for (const [key, id] of uiVolumes) {
+    element<HTMLInputElement>(id).oninput = event => actions.settings({ [key]: (event.target as HTMLInputElement).valueAsNumber });
+  }
+  element<HTMLInputElement>('vibration').onchange = event => actions.settings({ vibration: (event.target as HTMLInputElement).checked });
+  for (const radio of document.querySelectorAll<HTMLInputElement>('[name="quality"]')) {
+    radio.onchange = () => actions.settings({ quality: radio.value === 'performance' ? 'performance' : 'standard' });
+  }
+
+  document.addEventListener('click', event => {
+    const target = (event.target as Element).closest<HTMLButtonElement>('[data-command]');
+    switch (target?.dataset.command) {
+      case 'settings': showPanel('settings-menu'); break;
+      case 'help': showPanel('help-menu'); break;
+      case 'restart': showPanel('restart-menu'); break;
+      case 'map': openMap(); break;
+      case 'home': switchScreen('home'); break;
+      case 'back': backPanel(); break;
+    }
   });
-  dots.replaceChildren(...buttons);
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.addEventListener('cancel', event => { event.preventDefault(); backPanel(); });
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || panels.length) return;
+    if (screen === 'map') {
+      event.preventDefault();
+      closeMap();
+    } else if (screen === 'game' && actions.canNavigate()) {
+      event.preventDefault();
+      showPanel('pause-menu');
+    }
+  });
 
   function showLevel(index: number) {
+    gameIndex = index;
     const level = LEVELS[index];
-    results.hidden = true;
-    chapter.textContent = `${String(index + 1).padStart(2, '0')} / ${level.name}`;
-    buttons.forEach((button, i) => button.classList.toggle('active', i === index));
+    chapter.textContent = `${number(index)} / ${level.name}`;
+    element('chapter-progress').textContent = `${index + 1} / ${LEVELS.length}`;
     narration.classList.remove('enter');
     narration.setAttribute('aria-label', level.poem);
     narration.replaceChildren(...Array.from(level.poem, (char, i) => {
@@ -102,21 +273,36 @@ export function createUi(actions: UiActions) {
   }
 
   function showSettings(settings: GameSettings) {
-    sound.textContent = settings.soundEnabled ? '♪' : '♩';
     sound.setAttribute('aria-pressed', String(!settings.soundEnabled));
+    sound.textContent = settings.soundEnabled ? '♪' : '♩';
     music.setAttribute('aria-pressed', String(!settings.musicEnabled));
-    music.style.opacity = settings.musicEnabled ? '1' : '.4';
-    volume.value = String(settings.masterVolume);
-    quality.value = settings.quality;
-    vibration.checked = settings.vibration;
+    for (const [key, id] of uiVolumes) {
+      const input = element<HTMLInputElement>(id);
+      const value = Math.round(settings[key] * 100) + '%';
+      input.value = String(settings[key]);
+      input.style.setProperty('--fill', value);
+      element(id + '-value').textContent = value;
+    }
+    element<HTMLInputElement>('vibration').checked = settings.vibration;
+    const quality = document.querySelector<HTMLInputElement>(`[name="quality"][value="${settings.quality}"]`)!;
+    quality.checked = true;
   }
 
   return {
-    showLevel, showSettings,
-    veil: (visible: boolean) => { veil.style.opacity = visible ? '1' : '0'; },
-    finish() {
-      chapter.textContent = '10 / 光已归来';
-      results.hidden = false;
+    showLevel, showSettings, showHome: () => switchScreen('home'),
+    get inGame() { return screen === 'game'; },
+    veil(visible: boolean) { veil.classList.toggle('active', visible); },
+    finish(seconds: number) {
+      const last = gameIndex === LEVELS.length - 1;
+      if (last) chapter.textContent = '10 / 光已归来';
+      const level = LEVELS[gameIndex];
+      element('results-title').textContent = last ? '光已归来' : `${level.name} · 已通关`;
+      element('results-poem').textContent = level.poem;
+      const elapsed = Math.floor(seconds);
+      element('results-time').textContent = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+      element('results-progress').textContent = `${LEVEL_IDS.filter(id => actions.profile().progress.levels[id]?.completed).length} / ${LEVELS.length}`;
+      next.hidden = last;
+      showPanel('results');
     },
   };
 }

@@ -1,3 +1,5 @@
+import type { GameSettings } from '../settings/index.ts';
+
 export type Sound = 'click' | 'settle' | 'error' | 'step' | 'turn' | 'plate' | 'win';
 type Tone = [frequency: number, duration: number, waveform: OscillatorType, volume: number, delay?: number];
 
@@ -21,6 +23,10 @@ export function createAudio() {
   let next = 0;
   let beat = 0;
   let volume = 1;
+  let musicVolume = 1;
+  let sfxVolume = 1;
+  let sfxBus: GainNode | null = null;
+  let musicOutput: GainNode | null = null;
 
   const audio = {
     ctx: null as AudioContext | null,
@@ -38,9 +44,15 @@ export function createAudio() {
           audio.master = audio.ctx.createGain();
           audio.master.gain.value = .9 * volume;
           audio.master.connect(audio.ctx.destination);
+          sfxBus = audio.ctx.createGain();
+          sfxBus.gain.value = sfxVolume;
+          sfxBus.connect(audio.master);
+          musicOutput = audio.ctx.createGain();
+          musicOutput.gain.value = musicVolume;
+          musicOutput.connect(audio.master);
           window.clearInterval(timer);
           bus = null;
-          initMusic(audio.ctx, audio.master);
+          initMusic(audio.ctx, musicOutput);
         }
         if (audio.ctx.state !== 'running') await audio.ctx.resume();
         music.set(music.enabled);
@@ -60,8 +72,8 @@ export function createAudio() {
   };
 
   function tone(frequency: number, duration: number, waveform: OscillatorType, gain: number, delay = 0) {
-    const { ctx, master } = audio;
-    if (!audio.enabled || !ctx || !master || ctx.state !== 'running') return;
+    const { ctx } = audio;
+    if (!audio.enabled || !ctx || !sfxBus || ctx.state !== 'running') return;
     const oscillator = ctx.createOscillator();
     const envelope = ctx.createGain();
     const start = ctx.currentTime + delay;
@@ -70,7 +82,7 @@ export function createAudio() {
     envelope.gain.setValueAtTime(0, start);
     envelope.gain.linearRampToValueAtTime(gain, start + .015);
     envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    oscillator.connect(envelope).connect(master);
+    oscillator.connect(envelope).connect(sfxBus);
     oscillator.start(start);
     oscillator.stop(start + duration + .01);
     oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
@@ -137,11 +149,25 @@ export function createAudio() {
     },
   };
 
-  function configure(enabled: boolean, musicEnabled: boolean, masterVolume: number) {
-    audio.enabled = enabled;
-    volume = masterVolume;
-    if (audio.master && audio.ctx) audio.master.gain.setTargetAtTime(enabled ? .9 * volume : 0, audio.ctx.currentTime, .06);
-    music.set(musicEnabled);
+  function configure(settings: GameSettings) {
+    audio.enabled = settings.soundEnabled;
+    volume = settings.masterVolume;
+    musicVolume = settings.musicVolume;
+    sfxVolume = settings.sfxVolume;
+    if (audio.ctx) {
+      const time = audio.ctx.currentTime;
+      audio.master?.gain.setTargetAtTime(audio.enabled ? .9 * volume : 0, time, .06);
+      changeChannelGain(musicOutput, musicVolume, time);
+      changeChannelGain(sfxBus, sfxVolume, time);
+    }
+    music.set(settings.musicEnabled);
+  }
+
+  function changeChannelGain(channel: GainNode | null, value: number, time: number) {
+    if (!channel) return;
+    channel.gain.cancelScheduledValues(time);
+    if (value === 0) channel.gain.setValueAtTime(0, time);
+    else channel.gain.setTargetAtTime(value, time, .04);
   }
 
   document.addEventListener('visibilitychange', () => music.set(music.enabled));
