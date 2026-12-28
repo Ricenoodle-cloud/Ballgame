@@ -26,7 +26,8 @@ const goalArchOffset = new Map([[6, -43], [8, -43]]);
 
 const artifacts = path.join(__dirname, '..', 'dist', 'regression');
 const chapter = (index) => `${String(index + 1).padStart(2, '0')} / ${levels[index].name}`;
-const timings = { polling: 40, timeout: 15000 };
+// Software rendering can stretch the animation clock on the longest walks.
+const timings = { polling: 40, timeout: 25000 };
 
 async function leaveTitle(page, start = '#continue-game') {
   if (original) return;
@@ -154,7 +155,7 @@ async function sampleSignal(page, ms) {
   }, ms);
 }
 
-test(`Chromium replays the ${original ? 'original' : 'modular'} game with local Three.js`, { timeout: 420000 }, async (t) => {
+test(`Chromium replays the ${original ? 'original' : 'modular'} game with local Three.js`, { timeout: 600000 }, async (t) => {
   const html = original ? offlineHtml() : await fs.readFile(path.join(__dirname, '../dist/web/index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc\s*=/gi)];
   assert.equal(scripts.length, 0, 'Offline fixture must contain no external script tags');

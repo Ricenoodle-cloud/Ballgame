@@ -19,6 +19,8 @@ import './ui/original.css';
 import './ui/menu.css';
 import './ui/journal.css';
 import './ui/shop.css';
+import './ui/customization.css';
+import { activeEquipment, changeAppearance } from './character-customization/loadout.ts';
 import { settleRewards } from './economy/rewards.ts';
 import { buyProduct } from './shop/index.ts';
 
@@ -56,6 +58,15 @@ function bootstrap() {
     canNavigate: () => !session.transitioning,
     profile: () => profile,
     result: () => result,
+    changeAppearance(action) {
+      const cosmetics = changeAppearance(profile.cosmetics, profile.currency, action);
+      if (!cosmetics) return false;
+      const candidate = { ...profile, cosmetics };
+      if (!store.save(candidate)) return false;
+      profile = candidate;
+      view.setAppearance(activeEquipment(cosmetics), profile.settings.cosmeticEffects);
+      return true;
+    },
     async buy(id) {
       const buy = () => {
         const purchase = buyProduct(profile, id, new Date().toISOString(), store.save);
@@ -145,6 +156,7 @@ function bootstrap() {
     ui.showSettings(settings);
     sound.configure(settings);
     if (previous.quality !== settings.quality) view.setQuality(settings.quality);
+    if (previous.cosmeticEffects !== settings.cosmeticEffects) view.setAppearance(activeEquipment(profile.cosmetics), settings.cosmeticEffects);
     store.save(profile);
   }
 
@@ -205,6 +217,7 @@ function bootstrap() {
     attemptId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     ui.showLevel(index);
     view.load(game);
+    view.setAppearance(activeEquipment(profile.cosmetics), profile.settings.cosmeticEffects);
     profile.progress.lastLevelId = LEVEL_IDS[index];
     store.save(profile);
   }
@@ -253,6 +266,10 @@ function bootstrap() {
     const elapsed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(elapsed, .05);
     last = now;
+    if (ui.inAppearance) {
+      if (!document.hidden) ui.tickAppearance(dt);
+      return;
+    }
     if (!ui.inGame) {
       view.renderMenu(dt);
       return;
@@ -273,6 +290,7 @@ function bootstrap() {
     get game(): Readonly<GameState> { return game; },
     LEVELS, audio, music, revision: REVISION,
     get elapsed() { return session.elapsed; },
+    appearance: view.inspectAppearance,
     project: (id: string) => view.project(game, id),
   } });
 }

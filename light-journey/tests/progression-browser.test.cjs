@@ -182,7 +182,7 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
     assert.equal(download.suggestedFilename(), 'light-journey-profile.json');
     exported = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
   }
-  assert.equal(exported?.version, 3);
+  assert.equal(exported?.version, 4);
   assert.deepEqual(ledger(exported), ledger(purchased));
   assert.equal(exported.progress.runs.length, 3);
   assert.ok(exported.progress.totalPlayMs >= exported.progress.runs.reduce((ms, run) => ms + run.timeMs, 0));

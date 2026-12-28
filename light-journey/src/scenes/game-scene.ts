@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildPlayer } from '../characters/player.ts';
 import { buildEffects } from '../effects/particles.ts';
+import type { Equipment } from '../character-customization/loadout.ts';
 import type { Level, Position } from '../levels/types.ts';
 import type { MechanismTransition } from '../mechanisms/rules.ts';
 import { buildMechanisms, nodePosition } from '../mechanisms/visuals.ts';
@@ -95,6 +96,7 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
 
   function load(state: SceneFrame) {
     if (world) {
+      player.actor.removeFromParent();
       scene.remove(world);
       world.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
@@ -122,7 +124,8 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     for (const [a, b] of level.edges) mark(road(group, level.nodes[a], level.nodes[b], cream), { node: b });
     updateMechanisms = buildMechanisms(group, level, palette, mark);
     lamp = buildGoal(group, level, mark);
-    player = buildPlayer(group, palette, pos(state, state.player));
+    if (player) player.reset(group, pos(state, state.player));
+    else player = buildPlayer(group, palette, pos(state, state.player));
     effects = buildEffects(group, gold);
 
     const points = Object.values(level.nodes);
@@ -139,6 +142,7 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     time += dt;
     player.walk(state, node => pos(state, node), dt, onStep, onArrival);
     player.animate(state.moving, time);
+    player.appearance.tick(dt, state.moving);
     updateMechanisms(state, dt, time);
     deny = Math.max(0, deny - dt);
     const amplitude = deny * .32;
@@ -157,6 +161,8 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
 
   return {
     load, tick, pos, showCompletion,
+    setAppearance(equipment: Equipment, effects: boolean) { player.appearance.apply(equipment, effects); },
+    inspectAppearance: () => player.appearance.inspect(),
     render: () => renderer.render(scene, camera),
     renderMenu(dt: number) {
       renderTitle ??= createTitleScene(renderer);

@@ -12,7 +12,10 @@ import { emptyWallet } from '../economy/ledger.ts';
 import type { Wallet } from '../economy/ledger.ts';
 import { readWallet, settleRewards } from '../economy/rewards.ts';
 
-export const SAVE_VERSION = 3;
+import { defaultCosmetics, parseCosmetics, withOwnership } from '../character-customization/loadout.ts';
+import type { Cosmetics } from '../character-customization/loadout.ts';
+
+export const SAVE_VERSION = 4;
 
 export interface LevelProgress {
   unlocked: boolean;
@@ -39,7 +42,7 @@ export interface Profile {
   tutorialSeen: boolean;
   achievements: Record<string, string>;
   currency: Wallet;
-  cosmetics: { owned: string[]; equipped: string | null };
+  cosmetics: Cosmetics;
 }
 
 export function newProfile(): Profile {
@@ -60,7 +63,7 @@ export function newProfile(): Profile {
     tutorialSeen: false,
     achievements: {},
     currency: emptyWallet(),
-    cosmetics: { owned: [], equipped: null },
+    cosmetics: defaultCosmetics(),
   };
 }
 
@@ -70,8 +73,6 @@ function object(value: unknown): Record<string, unknown> | null {
 
 const ids = new Set<string>(LEVEL_IDS);
 const isLevelId = (value: unknown): value is LevelId => typeof value === 'string' && ids.has(value);
-const idList = (value: unknown) => Array.isArray(value)
-  ? [...new Set(value.filter((id): id is string => typeof id === 'string' && /^[\w-]{1,80}$/.test(id)))] : [];
 const nonnegativeInteger = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
@@ -98,10 +99,7 @@ function readPreferences(profile: Profile, data: Record<string, unknown>) {
   if (typeof name === 'string') profile.player.displayName = nickname(name);
   profile.settings = normalizeSettings(data.settings);
   profile.tutorialSeen = data.tutorialSeen === true;
-  const cosmetics = object(data.cosmetics);
-  profile.cosmetics.owned = idList(cosmetics?.owned);
-  const equipped = cosmetics?.equipped;
-  profile.cosmetics.equipped = typeof equipped === 'string' && profile.cosmetics.owned.includes(equipped) ? equipped : null;
+
 }
 
 function applyLegacy(profile: Profile) {
@@ -148,7 +146,7 @@ function validSettings(value: unknown): boolean {
     ['musicEnabled', 'soundEnabled', 'vibration'].every(key => typeof settings[key] === 'boolean');
 }
 
-function readV2(data: Record<string, unknown>): Profile | null {
+function readProgress(data: Record<string, unknown>): Profile | null {
   const player = object(data.player);
   const progress = object(data.progress);
   if (!player || typeof player.displayName !== 'string' || player.displayName !== nickname(player.displayName) ||
@@ -202,13 +200,17 @@ export function decodeProfile(serialized: string): { profile: Profile } | { futu
   if (!data) return null;
   if (typeof data.version === 'number' && data.version > SAVE_VERSION) return { future: true };
   const profile = data.version === 1 ? readV1(data) :
-    data.version === 2 || data.version === SAVE_VERSION ? readV2(data) : null;
+    data.version === 2 || data.version === 3 || data.version === SAVE_VERSION ? readProgress(data) : null;
   if (!profile) return null;
-  const wallet = data.version === SAVE_VERSION
+  const wallet = data.version === 3 || data.version === SAVE_VERSION
     ? readWallet(profile, data.currency, isTimestamp)
     : settleRewards(profile, new Date().toISOString());
   if (!wallet) return null;
   profile.currency = wallet;
+  const cosmetics = data.version === SAVE_VERSION
+    ? parseCosmetics(data.cosmetics, wallet) : withOwnership(defaultCosmetics(), wallet);
+  if (!cosmetics) return null;
+  profile.cosmetics = cosmetics;
   return { profile };
 }
 

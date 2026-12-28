@@ -43,9 +43,13 @@ test('first clear, individual star milestones and achievements each pay once', (
   assert.equal(new Set(profile.currency.ledger.map(entry => entry.id)).size, 6);
 });
 
-test('base reward distribution and total catalog price match the design', () => {
+test('base reward distribution and legacy catalog prices match the design', () => {
   for (const award of achievements) assert.ok(ACHIEVEMENT_RARITY[award.id]);
-  assert.equal(catalog.reduce((sum, product) => sum + product.price, 0), 1655);
+  const legacyPrices = { 'mist-weaver': 75, 'dawn-keeper': 220, 'bud-brooch': 55, 'moon-needle': 140,
+    'firefly-stream': 80, 'violet-comet': 190, 'ripple-ring': 95, 'dawn-orbit': 210,
+    'glacier-dream': 260, 'amber-sanctuary': 330 };
+  for (const [id, price] of Object.entries(legacyPrices)) assert.equal(catalog.find(product => product.id === id)?.price, price);
+  assert.equal(catalog.length, new Set(catalog.map(product => product.id)).size);
   assert.equal(Object.values(ACHIEVEMENT_RARITY).reduce((sum, rarity) => sum + REWARDS.achievement[rarity], 0), 740);
   const profile = newProfile();
   for (const kind of ['bridge', 'lift', 'light']) profile.progress.mechanisms[kind] = at;
@@ -71,7 +75,7 @@ test('purchase cannot spend below zero, fail halfway, or grant a product twice',
   const loaded = store.load();
   assert.ok(ownsProduct(loaded, 'bud-brooch'));
   assert.deepEqual(ownedProducts(loaded, true).map(x => x.id), ['bud-brooch']);
-  assert.equal(ownedProducts(loaded, false).length, 9);
+  assert.equal(ownedProducts(loaded, false).length, catalog.length - 1);
   assert.equal(collectionStats(loaded).find(category => category.id === 'accessory').owned, 1);
   assert.equal(purchaseHistory(loaded).length, 1);
   assert.equal(buyProduct(loaded, 'bud-brooch', at, assert.fail).status, 'owned');
@@ -106,7 +110,7 @@ test('migration credits verified old records once without activating old placeho
   assert.equal(migrated.currency.balance, 100);
   assert.equal(migrated.currency.ledger[0].id, 'clear:first-light');
   assert.ok(!ownsProduct(migrated, 'mist-weaver'));
-  assert.deepEqual(migrated.cosmetics.owned, ['mist-weaver']);
+  assert.deepEqual(migrated.cosmetics.owned, []);
   const reloaded = decodeProfile(encodeProfile(migrated)).profile;
   assert.deepEqual(reloaded.currency, migrated.currency);
   assert.strictEqual(settleRewards(reloaded, at), reloaded.currency);

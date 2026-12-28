@@ -22,7 +22,7 @@ test('legacy chapter index migrates without assuming the chapter was completed',
   assert.equal(profile.progress.lastLevelId, 'star-trail');
   assert.equal(profile.progress.levels['star-trail'].completed, false);
   assert.equal(store.save(profile), true);
-  assert.equal(JSON.parse(backend.fields.get(PROFILE_KEY)).version, 3);
+  assert.equal(JSON.parse(backend.fields.get(PROFILE_KEY)).version, 4);
   assert.equal(backend.fields.get(LEGACY_KEY), '7');
 });
 
@@ -57,10 +57,10 @@ test('invalid v1 fields are normalized and completion is retained without unprov
   };
   const { profile } = decodeProfile(JSON.stringify(source));
   assert.equal(profile.progress.lastLevelId, 'first-light');
-  assert.deepEqual(profile.settings, { quality: 'standard', masterVolume: 1, musicVolume: 1, sfxVolume: 1, musicEnabled: true, soundEnabled: true, vibration: false });
+  assert.deepEqual(profile.settings, { quality: 'standard', masterVolume: 1, musicVolume: 1, sfxVolume: 1, musicEnabled: true, soundEnabled: true, cosmeticEffects: true, vibration: false });
   assert.deepEqual(profile.achievements, {});
   assert.equal(profile.currency.balance, 30);
-  assert.deepEqual(profile.cosmetics, { owned: ['base'], equipped: null });
+  assert.deepEqual(profile.cosmetics, { owned: [], equipped: {}, useDefault: true });
   assert.deepEqual(profile.progress.levels['first-light'], {
     completed: true, unlocked: true, stars: null, bestTimeMs: null, bestSteps: null,
   });

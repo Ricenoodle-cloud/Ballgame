@@ -7,10 +7,12 @@ import type { GameSettings } from '../settings/index.ts';
 import { chapterStatus } from '../storage/profile.ts';
 import type { Profile } from '../storage/profile.ts';
 import { describeLevel, guide } from './content.ts';
+import { createCustomization } from './customization.ts';
+import type { Slot } from '../character-customization/loadout.ts';
 import { createShop } from './shop.ts';
 import type { PurchaseResult } from '../shop/index.ts';
 
-type Screen = 'home' | 'game' | 'map' | 'journal' | 'shop';
+type Screen = 'home' | 'game' | 'map' | 'journal' | 'shop' | 'appearance';
 type Panel = 'pause-menu' | 'settings-menu' | 'help-menu' | 'about-menu' | 'restart-menu' | 'tutorial-menu' | 'import-menu' | 'shop-confirm' | 'results';
 type VolumeName = 'masterVolume' | 'musicVolume' | 'sfxVolume';
 
@@ -41,6 +43,7 @@ interface UiActions {
   rename(value: string): boolean;
   exportJson(): void;
   replace(profile: Profile): boolean;
+  changeAppearance(action: { equip: string } | { remove: Slot } | 'default'): boolean;
   buy(id: string): Promise<PurchaseResult>;
 }
 
@@ -112,12 +115,14 @@ export function createUi(actions: UiActions) {
 
   function switchScreen(value: Screen) {
     if (screen === 'journal' && value !== 'journal') journal.leave();
+    if (screen === 'appearance' && value !== 'appearance') customization.leave();
     clearDialogs();
     screen = value;
     document.body.dataset.screen = value;
     element('home').hidden = value !== 'home';
     element('map').hidden = value !== 'map';
     element('journal').hidden = value !== 'journal';
+    element('appearance').hidden = value !== 'appearance';
     element('shop').hidden = value !== 'shop';
     element('game-hud').hidden = value !== 'game';
     actions.pause(value !== 'game');
@@ -227,6 +232,14 @@ export function createUi(actions: UiActions) {
     element('help-steps').append(item);
   }
 
+  const customization = createCustomization({ profile: actions.profile, change: actions.changeAppearance });
+  element('open-appearance').onclick = () => {
+    switchScreen('appearance');
+    customization.open();
+    focusLater(element('appearance-back'));
+  };
+  element('appearance-back').onclick = () => switchScreen('home');
+
   const shop = createShop({
     profile: actions.profile,
     confirm: () => { if (screen === 'shop') showPanel('shop-confirm'); },
@@ -311,6 +324,7 @@ export function createUi(actions: UiActions) {
   for (const [key, id] of uiVolumes) {
     element<HTMLInputElement>(id).oninput = event => actions.settings({ [key]: (event.target as HTMLInputElement).valueAsNumber });
   }
+  element<HTMLInputElement>('cosmetic-effects').onchange = event => actions.settings({ cosmeticEffects: (event.target as HTMLInputElement).checked });
   element<HTMLInputElement>('vibration').onchange = event => actions.settings({ vibration: (event.target as HTMLInputElement).checked });
   for (const radio of document.querySelectorAll<HTMLInputElement>('[name="quality"]')) {
     radio.onchange = () => actions.settings({ quality: radio.value === 'performance' ? 'performance' : 'standard' });
@@ -335,7 +349,7 @@ export function createUi(actions: UiActions) {
     if (screen === 'map') {
       event.preventDefault();
       closeMap();
-    } else if (screen === 'journal' || screen === 'shop') {
+    } else if (screen === 'journal' || screen === 'shop' || screen === 'appearance') {
       event.preventDefault();
       switchScreen('home');
     } else if (screen === 'game' && actions.canNavigate()) {
@@ -375,6 +389,7 @@ export function createUi(actions: UiActions) {
       input.style.setProperty('--fill', value);
       element(id + '-value').textContent = value;
     }
+    element<HTMLInputElement>('cosmetic-effects').checked = settings.cosmeticEffects;
     element<HTMLInputElement>('vibration').checked = settings.vibration;
     const quality = document.querySelector<HTMLInputElement>(`[name="quality"][value="${settings.quality}"]`)!;
     quality.checked = true;
@@ -392,6 +407,8 @@ export function createUi(actions: UiActions) {
       showNextAward();
     },
     get inGame() { return screen === 'game'; },
+    get inAppearance() { return screen === 'appearance'; },
+    tickAppearance: customization.tick,
     veil(visible: boolean) { veil.classList.toggle('active', visible); },
     finish(seconds: number) {
       const last = gameIndex === LEVELS.length - 1;

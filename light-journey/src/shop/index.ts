@@ -1,3 +1,4 @@
+import { withOwnership } from '../character-customization/loadout.ts';
 import type { Profile } from '../storage/profile.ts';
 import { addEntry } from '../economy/ledger.ts';
 import type { LedgerEntry } from '../economy/ledger.ts';
@@ -45,6 +46,6 @@ export function buyProduct(profile: Profile, id: string, at: string, save: (prof
   const product = productAt(id)!;
   const currency = addEntry(profile.currency, { kind: 'purchase', productId: id }, -product.price, at);
   if (!currency) return { status: 'unavailable' };
-  const candidate = { ...profile, currency };
+  const candidate = { ...profile, currency, cosmetics: withOwnership(profile.cosmetics, currency) };
   return save(candidate) ? { status: 'success', profile: candidate } : { status: 'save-failed' };
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mesh, ring } from '../scenes/geometry.ts';
 import type { Palette } from '../scenes/geometry.ts';
+import { createAppearance } from '../character-customization/appearance.ts';
 import type { Position } from '../levels/types.ts';
 
 interface Travel {
@@ -15,9 +16,9 @@ export function buildPlayer(world: THREE.Group, palette: Palette, start: Positio
   const body = new THREE.Group();
   world.add(actor);
   actor.add(body);
-  mesh(new THREE.ConeGeometry(.22, .42, 7), cream, body, 0, .48, 0);
+  const robe = mesh(new THREE.ConeGeometry(.22, .42, 7), cream, body, 0, .48, 0);
   mesh(new THREE.IcosahedronGeometry(.15, 1), gold, body, 0, .82, 0);
-  mesh(new THREE.ConeGeometry(.19, .23, 7), cream, body, 0, 1, 0);
+  const hood = mesh(new THREE.ConeGeometry(.19, .23, 7), cream, body, 0, 1, 0);
   const limbs: THREE.Group[] = [];
   const joints: [number, number, boolean][] = [[-.11, .3, true], [.11, .3, true], [-.23, .63, false], [.23, .63, false]];
   for (const [x, y, leg] of joints) {
@@ -30,6 +31,7 @@ export function buildPlayer(world: THREE.Group, palette: Palette, start: Positio
   }
   ring(actor, .25, .025, gold);
   actor.position.set(...start);
+  const appearance = createAppearance(actor, body, [robe, hood]);
   let walkTime = 0;
   let stepClock = 0;
 
@@ -68,8 +70,16 @@ export function buildPlayer(world: THREE.Group, palette: Palette, start: Positio
   }
 
   return {
-    walk,
-    animate,
+    actor, appearance, walk, animate,
+    reset(world: THREE.Group, at: Position) {
+      appearance.relocate(world);
+      actor.position.set(...at);
+      body.rotation.set(0, 0, 0);
+      body.position.y = 0;
+      walkTime = 0;
+      stepClock = 0;
+      for (const limb of limbs) limb.rotation.x = 0;
+    },
     rise: (y: number) => { actor.position.y = y; },
     position: (): Position => [actor.position.x, actor.position.y, actor.position.z],
   };

@@ -20,6 +20,7 @@
         <button class="action shop-entry" id="open-shop">光尘商城<span id="home-lumen"></span></button>
       </div>
       <nav class="journal-links" aria-label="旅程收藏">
+        <button class="text-button" id="open-appearance">我的形象</button>
         <button class="text-button" data-journal="profile">我的档案</button>
         <button class="text-button" data-journal="collection">成就收藏</button>
         <button class="text-button" data-journal="progress">关卡进度</button>
@@ -104,6 +105,39 @@
   </dialog>
   <div id="achievement-toast" class="achievement-toast" role="status" aria-live="polite"></div>
 
+  <section id="appearance" class="map-screen appearance-screen" hidden aria-labelledby="appearance-title">
+    <header class="map-header">
+      <h1 id="appearance-title">我的形象</h1>
+      <button id="appearance-back" class="text-button back">← 标题界面</button>
+    </header>
+    <div class="appearance-layout">
+      <div class="appearance-display">
+        <div id="appearance-stage" class="appearance-stage" aria-label="可拖动旋转的角色展示">
+          <span class="appearance-view-label" id="appearance-preview-label">当前形象</span>
+        </div>
+        <div class="appearance-tools" role="group" aria-label="展示台操作">
+          <button id="appearance-left" class="text-button" aria-label="向左旋转">↶</button>
+          <button id="appearance-walk" class="text-button" aria-pressed="false">步行演示</button>
+          <button id="appearance-right" class="text-button" aria-label="向右旋转">↷</button>
+        </div>
+      </div>
+      <section class="appearance-wardrobe" aria-label="角色衣橱">
+        <nav id="appearance-tabs" aria-label="外观分类"></nav>
+        <div id="appearance-items" aria-label="外观商品"></div>
+        <article class="appearance-detail" aria-labelledby="appearance-name">
+          <h2 id="appearance-name">旅人 · 初始形象</h2>
+          <p id="appearance-description"></p>
+          <div class="appearance-actions">
+            <button id="appearance-equip" class="action primary" disabled>装备</button>
+            <button id="appearance-remove" class="action" disabled>卸下</button>
+            <button id="appearance-reset" class="text-button">恢复初始形象</button>
+          </div>
+          <p id="appearance-status" role="status"></p>
+        </article>
+      </section>
+    </div>
+  </section>
+
   <section id="shop" hidden class="map-screen shop-screen" aria-labelledby="shop-title">
     <header class="map-header shop-header">
       <h1 id="shop-title">光尘商城</h1>
@@ -180,6 +214,7 @@
         <legend>画质预设</legend>
         <div class="segmented"><label><input type="radio" name="quality" value="standard">标准</label><label><input type="radio" name="quality" value="performance">性能优先</label></div>
       </fieldset>
+      <label class="switch-line">额外装饰特效<input id="cosmetic-effects" type="checkbox" role="switch"></label>
       <label class="switch-line">误触振动<input id="vibration" type="checkbox" role="switch"></label>
     </div>
     <div class="panel-actions"><button class="action" data-command="help">操作说明</button><button class="text-button back" data-command="back">← 返回</button></div>

@@ -6,10 +6,11 @@ export interface GameSettings {
   musicEnabled: boolean;
   soundEnabled: boolean;
   vibration: boolean;
+  cosmeticEffects: boolean;
 }
 
 export const defaultSettings: Readonly<GameSettings> = {
-  quality: 'standard', masterVolume: 1, musicVolume: 1, sfxVolume: 1, musicEnabled: true, soundEnabled: true, vibration: true,
+  quality: 'standard', masterVolume: 1, musicVolume: 1, sfxVolume: 1, musicEnabled: true, soundEnabled: true, vibration: true, cosmeticEffects: true,
 };
 
 export function normalizeSettings(input: unknown): GameSettings {
@@ -23,6 +24,7 @@ export function normalizeSettings(input: unknown): GameSettings {
     sfxVolume: volume(values.sfxVolume, defaultSettings.sfxVolume),
     musicEnabled: typeof values.musicEnabled === 'boolean' ? values.musicEnabled : defaultSettings.musicEnabled,
     soundEnabled: typeof values.soundEnabled === 'boolean' ? values.soundEnabled : defaultSettings.soundEnabled,
+    cosmeticEffects: typeof values.cosmeticEffects === 'boolean' ? values.cosmeticEffects : defaultSettings.cosmeticEffects,
     vibration: typeof values.vibration === 'boolean' ? values.vibration : defaultSettings.vibration,
   };
 }
