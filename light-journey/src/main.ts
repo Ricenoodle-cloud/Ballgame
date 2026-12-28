@@ -18,14 +18,19 @@ import type { Mechanism } from './levels/types.ts';
 import './ui/original.css';
 import './ui/menu.css';
 import './ui/journal.css';
+import './ui/shop.css';
+import { settleRewards } from './economy/rewards.ts';
+import { buyProduct } from './shop/index.ts';
 
 function bootstrap() {
   const platform = browserPlatform();
   const store = createSaveStore(platform.storage);
   let profile = store.load();
+  profile.currency = settleRewards(profile, new Date().toISOString());
   let playableRemainder = 0;
   let checkpointMs = 0;
   let steps = 0;
+  let attemptLumen = 0;
   let attemptId = '';
   let result: LevelResult | null = null;
   const attemptAwards = new Set<string>();
@@ -51,6 +56,14 @@ function bootstrap() {
     canNavigate: () => !session.transitioning,
     profile: () => profile,
     result: () => result,
+    async buy(id) {
+      const buy = () => {
+        const purchase = buyProduct(profile, id, new Date().toISOString(), store.save);
+        if (purchase.status === 'success') profile = purchase.profile;
+        return purchase.status;
+      };
+      return navigator.locks ? navigator.locks.request('light-journey-purchase', buy) : buy();
+    },
     rename(value) {
       profile.player.displayName = nickname(value);
       return store.save(profile);
@@ -65,6 +78,7 @@ function bootstrap() {
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     },
     replace(replacement) {
+      replacement.currency = settleRewards(replacement, new Date().toISOString());
       if (session.transitioning || !store.save(replacement)) return false;
       profile = replacement;
       entered = false;
@@ -151,6 +165,9 @@ function bootstrap() {
 
   function grant(stamp: string) {
     const awards = unlockAchievements(profile, stamp);
+    const previousBalance = profile.currency.balance;
+    profile.currency = settleRewards(profile, stamp);
+    attemptLumen += profile.currency.balance - previousBalance;
     for (const award of awards) attemptAwards.add(award.name);
     ui.notifyAwards(awards);
   }
@@ -176,12 +193,13 @@ function bootstrap() {
     if (old.stars == null || stars > old.stars) improvements.push('星级');
     if (old.bestTimeMs == null || timeMs < old.bestTimeMs) improvements.push('用时');
     if (old.bestSteps == null || steps < old.bestSteps) improvements.push('步数');
-    result = { timeMs, steps, stars, records: improvements, awards: [...attemptAwards] };
+    result = { timeMs, steps, stars, records: improvements, awards: [...attemptAwards], lumen: attemptLumen };
     flushClock();
   }
 
   function showLevel(index: number) {
     steps = 0;
+    attemptLumen = 0;
     result = null;
     attemptAwards.clear();
     attemptId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');

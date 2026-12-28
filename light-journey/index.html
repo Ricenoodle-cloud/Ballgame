@@ -17,6 +17,7 @@
         <button class="action primary" id="continue-game"><span>继续旅程<small id="continue-label"></small></span><span aria-hidden="true">→</span></button>
         <button class="action" id="start-new">开始新旅程<span aria-hidden="true">↗</span></button>
         <button class="action" id="open-map">章节地图<span aria-hidden="true">◇</span></button>
+        <button class="action shop-entry" id="open-shop">光尘商城<span id="home-lumen"></span></button>
       </div>
       <nav class="journal-links" aria-label="旅程收藏">
         <button class="text-button" data-journal="profile">我的档案</button>
@@ -103,6 +104,54 @@
   </dialog>
   <div id="achievement-toast" class="achievement-toast" role="status" aria-live="polite"></div>
 
+  <section id="shop" hidden class="map-screen shop-screen" aria-labelledby="shop-title">
+    <header class="map-header shop-header">
+      <h1 id="shop-title">光尘商城</h1>
+      <div class="shop-wallet">
+        <i class="lumen-orb" aria-hidden="true"></i>
+        <div><span>光尘 · LUMEN</span><strong id="shop-balance">0</strong></div>
+      </div>
+      <button id="shop-back" class="text-button back">← 标题界面</button>
+    </header>
+    <nav id="shop-categories" class="shop-categories" aria-label="商品分类"></nav>
+    <div class="shop-layout">
+      <section aria-label="商品陈列">
+        <div class="shelf-controls">
+          <span id="shop-category-total"></span>
+          <div id="shop-filters" role="group" aria-label="收藏筛选">
+            <button class="text-button" data-filter="all">全部</button>
+            <button class="text-button" data-filter="owned">已拥有</button>
+            <button class="text-button" data-filter="unowned">未拥有</button>
+          </div>
+        </div>
+        <div id="shop-shelf"></div>
+      </section>
+      <article class="shop-detail" id="shop-detail" aria-labelledby="shop-item-name">
+        <div id="shop-preview"></div>
+        <div id="shop-dust" aria-hidden="true"></div>
+        <span id="shop-rarity" class="status-pill"></span>
+        <h2 id="shop-item-name"></h2>
+        <p id="shop-description"></p>
+        <button id="shop-buy" class="action primary"></button>
+      </article>
+    </div>
+    <p id="shop-notice" class="shop-notice" role="status"></p>
+    <details class="shop-ledger" id="shop-history">
+      <summary>光尘流水 <span id="shop-totals"></span></summary>
+      <ol id="shop-transactions"></ol>
+      <button class="text-button" id="shop-history-more" hidden>更多流水</button>
+    </details>
+  </section>
+
+  <dialog id="shop-confirm" aria-labelledby="shop-confirm-title">
+    <h2 id="shop-confirm-title">确认购买</h2>
+    <p id="shop-confirm-text"></p>
+    <div class="panel-actions">
+      <button class="action primary" id="shop-pay">确认兑换</button>
+      <button class="action" data-command="back">取消</button>
+    </div>
+  </dialog>
+
   <dialog id="pause-menu" aria-labelledby="pause-title">
     <p class="eyebrow">JOURNEY PAUSED</p><h2 id="pause-title">旅程暂停</h2>
     <div class="panel-actions">
@@ -162,7 +211,7 @@
   <dialog id="results" aria-labelledby="results-title">
     <p class="eyebrow">CHAPTER COMPLETE</p><div class="result-mark" aria-hidden="true">◇</div>
     <h2 id="results-title"></h2><p id="results-poem"></p>
-    <div id="results-stars" class="result-stars"></div><p id="results-record" class="result-record"></p><dl class="result-details"><div><dt>本次步数</dt><dd id="results-steps"></dd></div><div><dt>旅程用时</dt><dd id="results-time"></dd></div><div><dt>已通关</dt><dd id="results-progress"></dd></div></dl>
+    <div id="results-stars" class="result-stars"></div><p id="results-record" class="result-record"></p><dl class="result-details"><div><dt>本次光尘</dt><dd id="results-lumen"></dd></div><div><dt>本次步数</dt><dd id="results-steps"></dd></div><div><dt>旅程用时</dt><dd id="results-time"></dd></div><div><dt>已通关</dt><dd id="results-progress"></dd></div></dl>
     <p id="results-awards" hidden></p>
     <div class="panel-actions">
       <button class="action primary" id="next-level">下一关 <span aria-hidden="true">→</span></button>

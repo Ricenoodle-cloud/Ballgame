@@ -7,9 +7,11 @@ import type { GameSettings } from '../settings/index.ts';
 import { chapterStatus } from '../storage/profile.ts';
 import type { Profile } from '../storage/profile.ts';
 import { describeLevel, guide } from './content.ts';
+import { createShop } from './shop.ts';
+import type { PurchaseResult } from '../shop/index.ts';
 
-type Screen = 'home' | 'game' | 'map' | 'journal';
-type Panel = 'pause-menu' | 'settings-menu' | 'help-menu' | 'about-menu' | 'restart-menu' | 'tutorial-menu' | 'import-menu' | 'results';
+type Screen = 'home' | 'game' | 'map' | 'journal' | 'shop';
+type Panel = 'pause-menu' | 'settings-menu' | 'help-menu' | 'about-menu' | 'restart-menu' | 'tutorial-menu' | 'import-menu' | 'shop-confirm' | 'results';
 type VolumeName = 'masterVolume' | 'musicVolume' | 'sfxVolume';
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -22,6 +24,7 @@ export interface LevelResult {
   stars: number;
   records: string[];
   awards: string[];
+  lumen: number;
 }
 
 interface UiActions {
@@ -38,6 +41,7 @@ interface UiActions {
   rename(value: string): boolean;
   exportJson(): void;
   replace(profile: Profile): boolean;
+  buy(id: string): Promise<PurchaseResult>;
 }
 
 const states = { completed: '已通关', available: '可进入', locked: '待解锁' };
@@ -89,6 +93,10 @@ export function createUi(actions: UiActions) {
   function backPanel() {
     const current = panels.at(-1);
     if (!current || current === 'results') return;
+    if (current === 'shop-confirm') {
+      if (shop.buying) return;
+      shop.cancel();
+    }
     if (current === 'tutorial-menu') {
       actions.finishTutorial();
     }
@@ -110,9 +118,11 @@ export function createUi(actions: UiActions) {
     element('home').hidden = value !== 'home';
     element('map').hidden = value !== 'map';
     element('journal').hidden = value !== 'journal';
+    element('shop').hidden = value !== 'shop';
     element('game-hud').hidden = value !== 'game';
     actions.pause(value !== 'game');
     if (value === 'home') {
+      element('home-lumen').textContent = actions.profile().currency.balance.toLocaleString('zh-CN') + ' 光尘';
       element('continue-label').textContent = `${number(gameIndex)} / ${LEVELS[gameIndex].name}`;
       focusLater(element('continue-game'));
     }
@@ -217,6 +227,19 @@ export function createUi(actions: UiActions) {
     element('help-steps').append(item);
   }
 
+  const shop = createShop({
+    profile: actions.profile,
+    confirm: () => { if (screen === 'shop') showPanel('shop-confirm'); },
+    close: backPanel,
+    buy: actions.buy,
+  });
+  element('open-shop').onclick = () => {
+    switchScreen('shop');
+    shop.open();
+    focusLater(element('shop-back'));
+  };
+  element('shop-back').onclick = () => switchScreen('home');
+
   const journal = createJournal({
     profile: actions.profile,
     rename: actions.rename,
@@ -312,7 +335,7 @@ export function createUi(actions: UiActions) {
     if (screen === 'map') {
       event.preventDefault();
       closeMap();
-    } else if (screen === 'journal') {
+    } else if (screen === 'journal' || screen === 'shop') {
       event.preventDefault();
       switchScreen('home');
     } else if (screen === 'game' && actions.canNavigate()) {
@@ -381,6 +404,7 @@ export function createUi(actions: UiActions) {
       stars.textContent = result ? starText(result.stars) : '尚未评分';
       stars.setAttribute('aria-label', result ? `获得 ${result.stars} 颗星` : '尚未评分');
       element('results-time').textContent = formatDuration(result?.timeMs ?? Math.floor(seconds * 1000));
+      element('results-lumen').textContent = '+' + (result?.lumen ?? 0) + ' 光尘';
       element('results-steps').textContent = result ? String(result.steps) : '—';
       const note = element('results-record');
       note.textContent = result?.records.length ? `新纪录 · ${result.records.join('、')}` : '';

@@ -60,6 +60,20 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const ledger = save => save.currency.ledger;
+  const balance = save => ledger(save).reduce((sum, entry) => sum + entry.amount, 0);
+  const clearCount = (save, level) => ledger(save).filter(entry => entry.source.kind === 'clear' && entry.source.levelId === level).length;
+  const stars = (save, level) => ledger(save).filter(entry => entry.source.kind === 'star' && entry.source.levelId === level);
+
+  await page.locator('#open-shop').click();
+  assert.equal(await page.locator('#shop-categories [data-category]').count(), 5);
+  assert.equal(await page.locator('#shop-balance').getAttribute('data-balance'), '0');
+  await page.locator('[data-category="theme"]').click();
+  await page.locator('#shop-buy').click();
+  assert.match(await page.locator('#shop-notice').textContent(), /还差 260 光尘/);
+  assert.equal(await page.locator('#shop-confirm').isVisible(), false);
+  assert.deepEqual(ledger(await readSave(page)), []);
+  await page.locator('#shop-back').click();
   await page.locator('#start-new').click();
   await page.locator('#tutorial-skip').click();
   await play(page, 'a');
@@ -72,6 +86,10 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   assert.match(initialAward, /^\d{4}-\d\d-/);
   assert.equal(initial.achievements['first-perfect'], undefined);
   assert.equal(initial.progress.runs.length, 1);
+  assert.equal(clearCount(initial, 'first-light'), 1);
+  assert.deepEqual(stars(initial, 'first-light').map(entry => entry.amount), [10, 10]);
+  assert.equal(ledger(initial).find(entry => entry.id === 'clear:first-light').amount, 30);
+  assert.equal(ledger(initial).find(entry => entry.id === 'achievement:first-journey').amount, 20);
 
   await page.locator('#replay-level').click();
   await play(page, 'g');
@@ -82,6 +100,10 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   assert.equal(new Set(improved.progress.runs.map(run => run.id)).size, 2);
   assert.equal(improved.achievements['first-journey'], initialAward);
   assert.ok(improved.achievements['first-perfect']);
+  assert.equal(clearCount(improved, 'first-light'), 1);
+  assert.deepEqual(stars(improved, 'first-light').map(entry => entry.source.star), [1, 2, 3]);
+  assert.equal(ledger(improved).filter(entry => entry.id === 'achievement:first-journey').length, 1);
+  assert.equal(ledger(improved).find(entry => entry.id === 'achievement:first-perfect').amount, 20);
 
   await page.locator('#next-level').click();
   await page.waitForFunction(() => window.__LIGHT__.game.index === 1);
@@ -93,6 +115,33 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   assert.equal(await page.locator('#results-steps').textContent(), '5');
   assert.equal(await page.locator('#results-stars').textContent(), '★★★');
   await page.locator('#results [data-command="home"]').click();
+  const beforePurchase = await readSave(page);
+  await page.locator('#open-shop').click();
+  await page.locator('[data-category="accessory"]').click();
+  await page.locator('[data-product="bud-brooch"]').click();
+  await page.locator('#shop-buy').click();
+  await page.locator('#shop-confirm [data-command="back"]').click();
+  assert.deepEqual(ledger(await readSave(page)), ledger(beforePurchase));
+  await page.locator('#shop-buy').click();
+  await page.locator('#shop-pay').click();
+  await page.waitForFunction(() => document.querySelector('#shop-buy').dataset.status === 'owned');
+  const purchased = await readSave(page);
+  assert.equal(balance(purchased), balance(beforePurchase) - 55);
+  assert.equal(ledger(purchased).filter(entry => entry.id === 'purchase:bud-brooch').length, 1);
+  assert.ok(await page.locator('#shop-buy').isDisabled());
+  assert.match(await page.locator('#shop-notice').textContent(), /已收入收藏/);
+  await page.locator('#shop-history summary').click();
+  assert.match(await page.locator('[data-transaction="purchase:bud-brooch"]').textContent(), /芽光别针/);
+  await page.screenshot({ path: path.join(output, mode + '-shop.png') });
+  await page.reload();
+  await page.locator('#open-shop').click();
+  await page.locator('[data-category="accessory"]').click();
+  await page.locator('[data-filter="owned"]').click();
+  assert.equal(await page.locator('#shop-shelf [data-product]').count(), 1);
+  assert.equal(await page.locator('#shop-buy').getAttribute('data-status'), 'owned');
+  assert.equal(Number(await page.locator('#shop-balance').getAttribute('data-balance')), balance(purchased));
+  assert.deepEqual(ledger(await readSave(page)), ledger(purchased));
+  await page.locator('#shop-back').click();
   await openJournal(page, 'profile');
   const values = await page.locator('#profile-metrics dd').allTextContents();
   assert.deepEqual(values.slice(1, 5), ['2 / 10', '6', '0 / 1', '20%']);
@@ -133,7 +182,8 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
     assert.equal(download.suggestedFilename(), 'light-journey-profile.json');
     exported = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
   }
-  assert.equal(exported?.version, 2);
+  assert.equal(exported?.version, 3);
+  assert.deepEqual(ledger(exported), ledger(purchased));
   assert.equal(exported.progress.runs.length, 3);
   assert.ok(exported.progress.totalPlayMs >= exported.progress.runs.reduce((ms, run) => ms + run.timeMs, 0));
 
@@ -164,8 +214,10 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   const imported = await readSave(page);
   assert.deepEqual(imported.progress.runs, exported.progress.runs);
   assert.deepEqual(imported.achievements, exported.achievements);
+  assert.deepEqual(ledger(imported), ledger(exported));
+  assert.equal(balance(imported), balance(purchased));
   assert.deepEqual(errors, []);
-  t.diagnostic(`3 real completions, 6 best stars, ${Object.keys(imported.achievements).length} achievements, and 1 verified JSON transfer`);
+  t.diagnostic(`3 real completions, 6 best stars, ${Object.keys(imported.achievements).length} achievements, one purchase, and one verified JSON transfer`);
 
   if (!electronApp) {
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -176,6 +228,11 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
     await phone.locator('[data-journal="progress"]:visible').tap();
     assert.ok(await phone.locator('#journal-progress').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await phone.screenshot({ path: path.join(output, 'mobile-journal.png') });
+    await phone.locator('#journal-back').tap();
+    await phone.locator('#open-shop').tap();
+    await phone.locator('[data-category="halo"]').tap();
+    assert.ok(await phone.locator('#shop').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await phone.screenshot({ path: path.join(output, 'mobile-shop.png') });
     await phone.close();
   }
 });

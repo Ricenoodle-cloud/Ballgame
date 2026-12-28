@@ -8,7 +8,11 @@ import { appendAcceptedRun, emptyLevel, unlockFollowing } from '../progression/r
 import type { Run } from '../progression/records.ts';
 import { RULES } from '../progression/ratings.ts';
 
-export const SAVE_VERSION = 2;
+import { emptyWallet } from '../economy/ledger.ts';
+import type { Wallet } from '../economy/ledger.ts';
+import { readWallet, settleRewards } from '../economy/rewards.ts';
+
+export const SAVE_VERSION = 3;
 
 export interface LevelProgress {
   unlocked: boolean;
@@ -34,7 +38,7 @@ export interface Profile {
   settings: GameSettings;
   tutorialSeen: boolean;
   achievements: Record<string, string>;
-  currency: { balance: number };
+  currency: Wallet;
   cosmetics: { owned: string[]; equipped: string | null };
 }
 
@@ -55,7 +59,7 @@ export function newProfile(): Profile {
     settings: { ...defaultSettings },
     tutorialSeen: false,
     achievements: {},
-    currency: { balance: 0 },
+    currency: emptyWallet(),
     cosmetics: { owned: [], equipped: null },
   };
 }
@@ -94,8 +98,6 @@ function readPreferences(profile: Profile, data: Record<string, unknown>) {
   if (typeof name === 'string') profile.player.displayName = nickname(name);
   profile.settings = normalizeSettings(data.settings);
   profile.tutorialSeen = data.tutorialSeen === true;
-  const balance = object(data.currency)?.balance;
-  profile.currency.balance = nonnegativeInteger(balance) ? balance : 0;
   const cosmetics = object(data.cosmetics);
   profile.cosmetics.owned = idList(cosmetics?.owned);
   const equipped = cosmetics?.equipped;
@@ -199,14 +201,21 @@ export function decodeProfile(serialized: string): { profile: Profile } | { futu
   try { data = object(JSON.parse(serialized)); } catch { return null; }
   if (!data) return null;
   if (typeof data.version === 'number' && data.version > SAVE_VERSION) return { future: true };
-  const profile = data.version === 1 ? readV1(data) : data.version === SAVE_VERSION ? readV2(data) : null;
-  return profile ? { profile } : null;
+  const profile = data.version === 1 ? readV1(data) :
+    data.version === 2 || data.version === SAVE_VERSION ? readV2(data) : null;
+  if (!profile) return null;
+  const wallet = data.version === SAVE_VERSION
+    ? readWallet(profile, data.currency, isTimestamp)
+    : settleRewards(profile, new Date().toISOString());
+  if (!wallet) return null;
+  profile.currency = wallet;
+  return { profile };
 }
 
 export function encodeProfile(profile: Profile): string {
   // Level summaries are projections of the completion ledger and migrated history.
   const { levels: _summary, ...progress } = profile.progress;
-  return JSON.stringify({ ...profile, progress });
+  return JSON.stringify({ ...profile, progress, currency: { ledger: profile.currency.ledger } });
 }
 
 export function chapterStatus(profile: Profile, index: number): 'completed' | 'available' | 'locked' {

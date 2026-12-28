@@ -12,10 +12,13 @@ export const BACKUP_KEY = 'light-journey-profile-backup';
 export const LEGACY_KEY = 'light-journey-level-v2';
 
 export function createSaveStore(storage: StoragePort) {
+  let observed: string | null | undefined;
+
   function load(): Profile {
     try {
+      observed = storage.getItem(PROFILE_KEY);
       for (const key of [PROFILE_KEY, BACKUP_KEY]) {
-        const raw = storage.getItem(key);
+        const raw = key === PROFILE_KEY ? observed : storage.getItem(BACKUP_KEY);
         if (raw !== null) {
           const decoded = decodeProfile(raw);
           if (decoded && 'profile' in decoded) return decoded.profile;
@@ -39,13 +42,18 @@ export function createSaveStore(storage: StoragePort) {
       if (prior && 'future' in prior) return false;
       const raw = storage.getItem(PROFILE_KEY);
       const serialized = encodeProfile(profile);
-      if (raw === serialized) return true;
+      if (observed !== undefined && observed !== raw) return false;
+      if (raw === serialized) {
+        observed = raw;
+        return true;
+      }
       if (raw !== null) {
         const current = decodeProfile(raw);
         if (current && 'future' in current) return false;
         if (current && 'profile' in current) storage.setItem(BACKUP_KEY, raw);
       }
       storage.setItem(PROFILE_KEY, serialized);
+      observed = serialized;
       try {
         storage.setItem(LEGACY_KEY, String(LEVEL_IDS.indexOf(profile.progress.lastLevelId)));
       } catch {

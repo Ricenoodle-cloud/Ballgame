@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "npm run test:core && npm run build && npm run test:browser && npm run test:visual && npm run test:interface && npm run test:progression",
-    "test:core": "node --test tests/core.test.cjs tests/storage.test.cjs tests/session.test.cjs tests/progression.test.cjs",
+    "test:core": "node --test tests/core.test.cjs tests/storage.test.cjs tests/session.test.cjs tests/progression.test.cjs tests/economy.test.cjs",
     "test:browser": "node --test tests/browser.test.cjs",
     "build:offline-baseline": "node tests/local-game.cjs",
     "dev": "vite",
