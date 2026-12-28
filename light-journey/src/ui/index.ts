@@ -1,15 +1,27 @@
 import { LEVELS, LEVEL_IDS } from '../levels/index.ts';
+import { CHAPTERS } from '../levels/chapters.ts';
+import { RULES } from '../progression/ratings.ts';
+import { createJournal, formatDuration, journalTitles, starText } from './journal.ts';
+import type { JournalPage } from './journal.ts';
 import type { GameSettings } from '../settings/index.ts';
 import { chapterStatus } from '../storage/profile.ts';
 import type { Profile } from '../storage/profile.ts';
-import { chapters, describeLevel, guide } from './content.ts';
+import { describeLevel, guide } from './content.ts';
 
-type Screen = 'home' | 'game' | 'map';
-type Panel = 'pause-menu' | 'settings-menu' | 'help-menu' | 'about-menu' | 'restart-menu' | 'tutorial-menu' | 'results';
+type Screen = 'home' | 'game' | 'map' | 'journal';
+type Panel = 'pause-menu' | 'settings-menu' | 'help-menu' | 'about-menu' | 'restart-menu' | 'tutorial-menu' | 'import-menu' | 'results';
 type VolumeName = 'masterVolume' | 'musicVolume' | 'sfxVolume';
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
+}
+
+export interface LevelResult {
+  timeMs: number;
+  steps: number;
+  stars: number;
+  records: string[];
+  awards: string[];
 }
 
 interface UiActions {
@@ -22,6 +34,10 @@ interface UiActions {
   toggleSound(): void;
   finishTutorial(): void;
   profile(): Readonly<Profile>;
+  result(): LevelResult | null;
+  rename(value: string): boolean;
+  exportJson(): void;
+  replace(profile: Profile): boolean;
 }
 
 const states = { completed: '已通关', available: '可进入', locked: '待解锁' };
@@ -87,11 +103,13 @@ export function createUi(actions: UiActions) {
   }
 
   function switchScreen(value: Screen) {
+    if (screen === 'journal' && value !== 'journal') journal.leave();
     clearDialogs();
     screen = value;
     document.body.dataset.screen = value;
     element('home').hidden = value !== 'home';
     element('map').hidden = value !== 'map';
+    element('journal').hidden = value !== 'journal';
     element('game-hud').hidden = value !== 'game';
     actions.pause(value !== 'game');
     if (value === 'home') {
@@ -127,7 +145,7 @@ export function createUi(actions: UiActions) {
   }
 
   const mapButtons: HTMLButtonElement[] = [];
-  for (const section of chapters) {
+  for (const section of CHAPTERS) {
     const group = document.createElement('section');
     group.className = 'chapter-group';
     const label = document.createElement('h2');
@@ -167,14 +185,16 @@ export function createUi(actions: UiActions) {
       node.dataset.status = status;
       node.dataset.current = String(index === gameIndex);
       node.setAttribute('aria-pressed', String(index === mapIndex));
-      node.querySelector('.node-state')!.textContent = states[status];
+      const score = profile.progress.levels[LEVEL_IDS[index]]?.stars;
+      node.querySelector('.node-state')!.textContent = score != null ? starText(score) : states[status];
     }
     const status = chapterStatus(profile, mapIndex);
     const level = LEVELS[mapIndex];
     element('map-detail-status').textContent = `${number(mapIndex)} · ${states[status]}`;
     element('map-detail-title').textContent = level.name;
     element('map-detail-poem').textContent = level.poem;
-    element('map-detail-description').textContent = describeLevel(LEVEL_IDS[mapIndex]);
+    const id = LEVEL_IDS[mapIndex];
+    element('map-detail-description').textContent = `${describeLevel(id)} 三星目标：${RULES[id].three} 步。`;
     mapPlay.disabled = status === 'locked';
     mapPlay.firstChild!.textContent = status === 'locked' ? '通关上一关后解锁' : '进入关卡';
   }
@@ -196,6 +216,52 @@ export function createUi(actions: UiActions) {
     item.append(title, step.text);
     element('help-steps').append(item);
   }
+
+  const journal = createJournal({
+    profile: actions.profile,
+    rename: actions.rename,
+    exportJson: actions.exportJson,
+    replace: actions.replace,
+    confirmImport: () => { if (screen === 'journal') showPanel('import-menu'); },
+    closeImport: backPanel,
+  });
+
+  const toast = element('achievement-toast');
+  let pendingAwards: { icon: string; name: string }[] = [];
+  let toastTimer: number | undefined;
+  function showNextAward() {
+    toastTimer = undefined;
+    const award = pendingAwards.shift();
+    toast.replaceChildren();
+    if (!award) {
+      toast.classList.remove('playing');
+      return;
+    }
+    const icon = document.createElement('span');
+    icon.className = 'award-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = award.icon;
+    const line = document.createElement('strong');
+    line.textContent = `成就解锁 · ${award.name}`;
+    toast.classList.remove('playing');
+    void toast.offsetWidth;
+    toast.append(icon, line);
+    toast.classList.add('playing');
+    toastTimer = window.setTimeout(showNextAward, 2600);
+  }
+
+  element('journal-back').onclick = () => switchScreen('home');
+  document.querySelectorAll<HTMLButtonElement>('[data-journal]').forEach(button => {
+    button.onclick = () => {
+      const tab = button.dataset.journal as JournalPage;
+      if (!Object.hasOwn(journalTitles, tab)) return;
+      if (screen !== 'journal') {
+        switchScreen('journal');
+        focusLater(element('journal-back'));
+      }
+      journal.open(tab);
+    };
+  });
 
   element('continue-game').onclick = () => enter(gameIndex, false);
   element('start-new').onclick = () => enter(0);
@@ -246,6 +312,9 @@ export function createUi(actions: UiActions) {
     if (screen === 'map') {
       event.preventDefault();
       closeMap();
+    } else if (screen === 'journal') {
+      event.preventDefault();
+      switchScreen('home');
     } else if (screen === 'game' && actions.canNavigate()) {
       event.preventDefault();
       showPanel('pause-menu');
@@ -290,6 +359,15 @@ export function createUi(actions: UiActions) {
 
   return {
     showLevel, showSettings, showHome: () => switchScreen('home'),
+    notifyAwards(awards: readonly { icon: string; name: string }[]) {
+      pendingAwards.push(...awards);
+      if (toastTimer === undefined && pendingAwards.length) showNextAward();
+    },
+    clearAwards() {
+      window.clearTimeout(toastTimer);
+      pendingAwards = [];
+      showNextAward();
+    },
     get inGame() { return screen === 'game'; },
     veil(visible: boolean) { veil.classList.toggle('active', visible); },
     finish(seconds: number) {
@@ -298,8 +376,18 @@ export function createUi(actions: UiActions) {
       const level = LEVELS[gameIndex];
       element('results-title').textContent = last ? '光已归来' : `${level.name} · 已通关`;
       element('results-poem').textContent = level.poem;
-      const elapsed = Math.floor(seconds);
-      element('results-time').textContent = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
+      const result = actions.result();
+      const stars = element('results-stars');
+      stars.textContent = result ? starText(result.stars) : '尚未评分';
+      stars.setAttribute('aria-label', result ? `获得 ${result.stars} 颗星` : '尚未评分');
+      element('results-time').textContent = formatDuration(result?.timeMs ?? Math.floor(seconds * 1000));
+      element('results-steps').textContent = result ? String(result.steps) : '—';
+      const note = element('results-record');
+      note.textContent = result?.records.length ? `新纪录 · ${result.records.join('、')}` : '';
+      note.hidden = !note.textContent;
+      const awards = element('results-awards');
+      awards.textContent = result?.awards.length ? `成就解锁 · ${result.awards.join('、')}` : '';
+      awards.hidden = !awards.textContent;
       element('results-progress').textContent = `${LEVEL_IDS.filter(id => actions.profile().progress.levels[id]?.completed).length} / ${LEVELS.length}`;
       next.hidden = last;
       showPanel('results');

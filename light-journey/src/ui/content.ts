@@ -1,4 +1,3 @@
-import { LEVEL_IDS } from '../levels/index.ts';
 import type { LevelId } from '../levels/index.ts';
 
 const descriptions: Record<LevelId, string> = {
@@ -14,7 +13,6 @@ const descriptions: Record<LevelId, string> = {
   'return-of-light': '用旅途中学到的机关技巧，走完最后一段光路。',
 };
 
-export const chapters = [{ title: '浮光之境', levelIds: LEVEL_IDS }] as const;
 export const describeLevel = (id: LevelId) => descriptions[id];
 
 export const guide = [

@@ -1,5 +1,5 @@
 import { LEVEL_IDS } from '../levels/index.ts';
-import { decodeProfile, newProfile } from './profile.ts';
+import { decodeProfile, encodeProfile, newProfile, restoreLegacyAccess } from './profile.ts';
 import type { Profile } from './profile.ts';
 
 export interface StoragePort {
@@ -24,7 +24,7 @@ export function createSaveStore(storage: StoragePort) {
       }
       const old = storage.getItem(LEGACY_KEY);
       if (old !== null && /^\d+$/.test(old) && LEVEL_IDS[Number(old)]) {
-        return newProfile(LEVEL_IDS[Number(old)]);
+        return restoreLegacyAccess(Number(old));
       }
     } catch {
       // The session stays playable when the browser denies storage.
@@ -38,12 +38,14 @@ export function createSaveStore(storage: StoragePort) {
       const prior = backup === null ? null : decodeProfile(backup);
       if (prior && 'future' in prior) return false;
       const raw = storage.getItem(PROFILE_KEY);
+      const serialized = encodeProfile(profile);
+      if (raw === serialized) return true;
       if (raw !== null) {
         const current = decodeProfile(raw);
         if (current && 'future' in current) return false;
         if (current && 'profile' in current) storage.setItem(BACKUP_KEY, raw);
       }
-      storage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      storage.setItem(PROFILE_KEY, serialized);
       try {
         storage.setItem(LEGACY_KEY, String(LEVEL_IDS.indexOf(profile.progress.lastLevelId)));
       } catch {
@@ -56,4 +58,14 @@ export function createSaveStore(storage: StoragePort) {
   }
 
   return { load, save };
+}
+
+
+export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
+export function importProfile(json: string): { profile: Profile } | { error: string } {
+  if (new TextEncoder().encode(json).length > MAX_IMPORT_BYTES) return { error: '存档超过 2 MB。' };
+  const decoded = decodeProfile(json);
+  if (decoded && 'profile' in decoded) return decoded;
+  return { error: decoded ? '此存档来自更新版本。' : '存档格式无效或进度记录不一致。' };
 }

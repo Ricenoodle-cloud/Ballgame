@@ -18,6 +18,11 @@
         <button class="action" id="start-new">开始新旅程<span aria-hidden="true">↗</span></button>
         <button class="action" id="open-map">章节地图<span aria-hidden="true">◇</span></button>
       </div>
+      <nav class="journal-links" aria-label="旅程收藏">
+        <button class="text-button" data-journal="profile">我的档案</button>
+        <button class="text-button" data-journal="collection">成就收藏</button>
+        <button class="text-button" data-journal="progress">关卡进度</button>
+      </nav>
       <div class="home-utility">
         <button class="text-button" data-command="settings">游戏设置</button>
         <button class="text-button" id="open-about">游戏介绍与制作人员</button>
@@ -54,6 +59,49 @@
       </aside>
     </div>
   </section>
+
+  <section id="journal" class="map-screen journal-screen" hidden aria-labelledby="journal-title">
+    <header class="map-header"><div><p class="eyebrow">A JOURNEY OF LIGHT</p><h1 id="journal-title">我的档案</h1></div>
+      <button class="text-button back" id="journal-back">← 标题界面</button></header>
+    <nav class="journal-tabs" aria-label="旅程收藏">
+      <button class="text-button" data-journal="profile">我的档案</button>
+      <button class="text-button" data-journal="collection">成就收藏</button>
+      <button class="text-button" data-journal="progress">关卡进度</button>
+    </nav>
+    <section id="journal-profile" class="journal-section">
+      <article class="journal-card traveler-card">
+        <div class="traveler-emblem" aria-hidden="true"><i></i></div>
+        <form id="name-form"><label for="player-name">旅人昵称</label>
+          <div class="name-edit"><input id="player-name" maxlength="48" autocomplete="nickname"><button class="action" type="submit">保存昵称</button></div>
+        </form>
+        <dl class="profile-metrics" id="profile-metrics"></dl>
+        <p id="profile-last" class="profile-last"></p>
+      </article>
+      <aside class="journal-card save-card">
+        <h2>存档</h2>
+        <p>导出 JSON 可在网页和桌面版之间转移。导入将替换当前档案。</p>
+        <button id="export-profile" class="action">导出 JSON <span aria-hidden="true">↓</span></button>
+        <button id="import-profile" class="action">导入 JSON <span aria-hidden="true">↑</span></button>
+        <input id="profile-file" type="file" accept=".json,application/json" hidden>
+        <p id="profile-message" role="status"></p>
+      </aside>
+    </section>
+    <section id="journal-collection" class="journal-section" hidden></section>
+    <section id="journal-progress" class="journal-section" hidden>
+      <div id="progress-list" class="progress-list"></div>
+      <article id="run-history" class="journal-card" aria-labelledby="history-title">
+        <h2 id="history-title"></h2><p id="history-requirements"></p>
+        <ol id="history-list"></ol><button class="action" id="history-more" hidden>显示更多记录</button>
+      </article>
+    </section>
+  </section>
+
+  <dialog id="import-menu" aria-labelledby="import-title">
+    <h2 id="import-title">替换当前档案？</h2>
+    <p id="import-preview"></p>
+    <div class="panel-actions"><button class="action primary" id="confirm-import">替换档案</button><button class="action" data-command="back">取消</button></div>
+  </dialog>
+  <div id="achievement-toast" class="achievement-toast" role="status" aria-live="polite"></div>
 
   <dialog id="pause-menu" aria-labelledby="pause-title">
     <p class="eyebrow">JOURNEY PAUSED</p><h2 id="pause-title">旅程暂停</h2>
@@ -114,7 +162,8 @@
   <dialog id="results" aria-labelledby="results-title">
     <p class="eyebrow">CHAPTER COMPLETE</p><div class="result-mark" aria-hidden="true">◇</div>
     <h2 id="results-title"></h2><p id="results-poem"></p>
-    <dl class="result-details"><div><dt>旅程用时</dt><dd id="results-time"></dd></div><div><dt>已通关</dt><dd id="results-progress"></dd></div></dl>
+    <div id="results-stars" class="result-stars"></div><p id="results-record" class="result-record"></p><dl class="result-details"><div><dt>本次步数</dt><dd id="results-steps"></dd></div><div><dt>旅程用时</dt><dd id="results-time"></dd></div><div><dt>已通关</dt><dd id="results-progress"></dd></div></dl>
+    <p id="results-awards" hidden></p>
     <div class="panel-actions">
       <button class="action primary" id="next-level">下一关 <span aria-hidden="true">→</span></button>
       <button class="action" id="replay-level">重玩本关</button>

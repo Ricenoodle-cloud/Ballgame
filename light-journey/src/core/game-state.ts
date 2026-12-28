@@ -9,6 +9,7 @@ type Candidate = { p: string; s: number[] };
 type Rejection = MechanismRejection | 'busy' | 'void' | 'blocked' | 'stranded';
 export type GameEvent =
   | { type: 'level-loaded'; index: number }
+  | { type: 'node-arrived'; node: string }
   | { type: 'mechanism-settled'; index: number }
   | { type: 'plates-toggled'; node: string; firstVisit: boolean }
   | { type: 'level-completed'; index: number };
@@ -148,6 +149,7 @@ export class GameState {
     const node = this.route.shift()!;
     this.player = node;
     this.visited.add(node);
+    this.#emit({ type: 'node-arrived', node });
     const changed = togglePlates(this.level, node, this.states);
     if (changed.length) {
       const firstVisit = !this.collected.has(node);
