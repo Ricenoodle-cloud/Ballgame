@@ -62,7 +62,7 @@ export class Session {
       this.#events.veil(false);
       return;
     }
-    if (this.#results || !this.game.complete || this.game.clock < 1.9) return;
+    if (this.#results || !this.game.complete || this.game.clock < (this.game.level.finale ? 3.5 : 1.9)) return;
     this.#results = true;
     if (this.game.index === LEVELS.length - 1) this.game.advance();
     this.#paused = true;

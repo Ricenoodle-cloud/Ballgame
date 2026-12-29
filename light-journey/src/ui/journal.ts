@@ -115,6 +115,7 @@ export function createJournal(actions: JournalActions) {
       ['游戏时长', formatDuration(stats.totalPlayMs)], ['已通关', `${stats.completed} / ${stats.total}`],
       ['累计星星', String(stats.stars)], ['完成章节', `${stats.chapters} / ${stats.chaptersTotal}`],
       ['完成率', `${stats.percent}%`], ['已解锁成就', `${stats.earned} / ${achievements.length}`],
+      ['隐藏棱晶', `${stats.crystals} / ${LEVELS.filter(level => level.crystal).length}`],
     ];
     element('profile-metrics').replaceChildren(...metrics.map(([key, value]) => {
       const cell = document.createElement('div');

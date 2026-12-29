@@ -45,7 +45,7 @@ async function verifyAudio(win, entry, consoleErrors) {
       const map = document.querySelector('#map');
       const chapterButton = map.querySelector('[data-level="' + openedIndex + '"]');
       chapterButton.click();
-      const mapOpened = !map.hidden && map.querySelectorAll('[data-level]').length === 10;
+      const mapOpened = !map.hidden && map.querySelectorAll('[data-level]').length === LEVELS.length;
       document.querySelector('#map-play').click();
       const selectionWorked = mapOpened && game.index === openedIndex && game.player === 's';
       music.set(true);
@@ -76,7 +76,7 @@ async function verifyAudio(win, entry, consoleErrors) {
       sha256: createHash('sha256').update(fs.readFileSync(entry)).digest('hex'),
       blockedRequests,
       consoleErrors,
-      pass: sameEntry && result.revision === '160' && result.chapters === 10 && result.canvas &&
+      pass: sameEntry && result.revision === '160' && result.chapters === 20 && result.canvas &&
         result.selectionWorked && result.player === 's' && result.state === 'running' &&
         result.pianoRms > .0001 && result.sfxRms > .0001 && result.mutedRms < .0001 &&
         blockedRequests.length === 0 && consoleErrors.length === 0,

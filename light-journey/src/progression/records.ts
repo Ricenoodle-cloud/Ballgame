@@ -52,6 +52,7 @@ export function summarize(profile: Profile) {
     chapters: CHAPTERS.filter(section => section.levelIds.every(id => levels[id]?.completed)).length,
     chaptersTotal: CHAPTERS.length,
     percent: Math.round(completed / LEVEL_IDS.length * 100),
+    crystals: Object.keys(profile.progress.crystals).length,
     earned: Object.keys(profile.achievements).length,
     totalPlayMs,
     lastPlayedAt,

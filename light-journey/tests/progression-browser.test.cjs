@@ -144,7 +144,7 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   await page.locator('#shop-back').click();
   await openJournal(page, 'profile');
   const values = await page.locator('#profile-metrics dd').allTextContents();
-  assert.deepEqual(values.slice(1, 5), ['2 / 10', '6', '0 / 1', '20%']);
+  assert.deepEqual(values.slice(1, 5), ['2 / 20', '6', '0 / 4', '10%']);
   assert.ok((await readSave(page)).progress.lastPlayedAt);
   assert.match(await page.locator('#profile-last').textContent(), /断桥/);
   await page.locator('#player-name').fill('星间旅人');
@@ -152,7 +152,7 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   await page.screenshot({ path: path.join(output, mode + '-profile.png') });
 
   await openJournal(page, 'collection');
-  assert.equal(await page.locator('.award-card').count(), 16);
+  assert.equal(await page.locator('.award-card').count(), 20);
   assert.ok(await page.locator('[data-achievement="first-perfect"][data-earned="true"]').isVisible());
   assert.match(await page.locator('[data-achievement="touch-lift"]').textContent(), /未解锁/);
   await page.screenshot({ path: path.join(output, mode + '-collection.png') });
@@ -182,7 +182,7 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
     assert.equal(download.suggestedFilename(), 'light-journey-profile.json');
     exported = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
   }
-  assert.equal(exported?.version, 4);
+  assert.equal(exported?.version, 5);
   assert.deepEqual(ledger(exported), ledger(purchased));
   assert.equal(exported.progress.runs.length, 3);
   assert.ok(exported.progress.totalPlayMs >= exported.progress.runs.reduce((ms, run) => ms + run.timeMs, 0));
@@ -220,6 +220,7 @@ test(`${electronBinary ? 'Electron' : 'Chromium'} records, grades, persists and 
   t.diagnostic(`3 real completions, 6 best stars, ${Object.keys(imported.achievements).length} achievements, one purchase, and one verified JSON transfer`);
 
   if (!electronApp) {
+    await page.close();
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await phone.route(url, route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
     await phone.goto(url);

@@ -2,8 +2,8 @@
   "name": "light-journey",
   "private": true,
   "scripts": {
-    "test": "npm run test:core && npm run build && npm run test:browser && npm run test:visual && npm run test:interface && npm run test:progression && npm run test:customization",
-    "test:core": "node --test tests/core.test.cjs tests/storage.test.cjs tests/session.test.cjs tests/progression.test.cjs tests/economy.test.cjs tests/customization.test.cjs",
+    "test": "npm run test:core && npm run build && npm run test:browser && npm run test:visual && npm run test:interface && npm run test:progression && npm run test:customization && npm run test:expansion",
+    "test:core": "node --test tests/core.test.cjs tests/storage.test.cjs tests/session.test.cjs tests/progression.test.cjs tests/economy.test.cjs tests/customization.test.cjs tests/expansion.test.cjs",
     "test:browser": "node --test tests/browser.test.cjs",
     "build:offline-baseline": "node tests/local-game.cjs",
     "dev": "vite",
@@ -13,7 +13,8 @@
     "test:visual": "node --test tests/visual-parity.test.cjs",
     "test:interface": "node --test tests/interface.test.cjs",
     "test:progression": "node --test tests/progression-browser.test.cjs",
-    "test:customization": "node --test tests/customization-browser.test.cjs"
+    "test:customization": "node --test tests/customization-browser.test.cjs",
+    "test:expansion": "node --test tests/expansion-browser.test.cjs"
   },
   "devDependencies": {
     "@types/three": "0.160.0",

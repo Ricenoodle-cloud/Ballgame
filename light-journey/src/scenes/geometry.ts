@@ -49,3 +49,13 @@ export function createPalette() {
   };
 }
 export type Palette = ReturnType<typeof createPalette>;
+
+export function slopedRoad<M extends THREE.Material>(parent: THREE.Object3D, a: Position, b: Position, surface: M) {
+  const start = new THREE.Vector3(...a);
+  const end = new THREE.Vector3(...b);
+  const direction = end.clone().sub(start);
+  const mid = start.clone().lerp(end, .5);
+  const deck = box(parent, mid.x, mid.y - .16, mid.z, .98, .24, direction.length(), surface);
+  deck.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.normalize());
+  return deck;
+}

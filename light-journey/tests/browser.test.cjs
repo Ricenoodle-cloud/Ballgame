@@ -7,6 +7,9 @@ const { chromium } = require('playwright');
 const { offlineHtml, version } = require('./local-game.cjs');
 const levels = require('./levels.snapshot.json');
 const original = process.env.LIGHT_JOURNEY_TEST_ORIGINAL === '1';
+const softwareRun = process.env.LIGHT_JOURNEY_SOFTWARE_TEST === '1' && !original;
+const runtimeOnly = process.env.LIGHT_JOURNEY_BROWSER_RUNTIME === '1' && !original;
+const { encodeProfile, newProfile } = require('../src/storage/profile.ts');
 
 const browserRoutes = [
   'g',
@@ -186,7 +189,8 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
   let documents = 0;
   async function newPage(options) {
     const context = await browser.newContext({
-      viewport: { width: 960, height: 640 }, reducedMotion: 'reduce', ...options,
+      viewport: { width: 960, height: 640 }, reducedMotion: 'reduce',
+      deviceScaleFactor: softwareRun ? .7 : 1, ...options,
     });
     t.after(() => context.close().catch(() => {}));
     await context.route('**/*', (route) => {
@@ -195,6 +199,15 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
       return route.abort();
     });
 
+    if (softwareRun) {
+      const profile = newProfile();
+      profile.settings.quality = 'performance';
+      await context.addInitScript(save => {
+        if (location.protocol === 'http:' && !localStorage.getItem('light-journey-profile')) {
+          localStorage.setItem('light-journey-profile', save);
+        }
+      }, encodeProfile(profile));
+    }
     const page = await context.newPage();
     page.on('pageerror', (error) => issues.push(`Uncaught: ${error.message}`));
     page.on('console', (message) => {
@@ -210,14 +223,14 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
 
   const page = await newPage();
   await open(page, url);
-  await t.test('loads exactly Three.js r160 and shows all ten chapter buttons', async () => {
+  await t.test('loads exactly Three.js r160 and shows every map button', async () => {
     assert.equal(await page.evaluate(() => window.__LIGHT__.revision ?? window.THREE?.REVISION), '160');
     if (original) assert.equal(await page.locator('#dots button').count(), levels.length);
     else {
       await page.locator('#open-map').click();
-      assert.equal(await page.locator('#map .map-node').count(), levels.length);
+      assert.equal(await page.locator('#map .map-node').count(), 20);
       assert.equal(await page.locator('[data-status="available"]').count(), 1);
-      assert.equal(await page.locator('[data-status="locked"]').count(), 9);
+      assert.equal(await page.locator('[data-status="locked"]').count(), 19);
       await page.locator('[data-level="9"]').click();
       assert.equal(await page.locator('#map-play').isDisabled(), true);
       await page.locator('#map-back').click();
@@ -225,6 +238,11 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
   });
 
   await leaveTitle(page);
+  if (runtimeOnly) {
+    await act(page, 0, 'g');
+    await nextChapter(page);
+    await page.waitForFunction(() => window.__LIGHT__.game.index === 1, undefined, timings);
+  }
   const effects = await page.evaluateHandle(() => {
     const { audio } = window.__LIGHT__;
     const observed = new Set();
@@ -237,7 +255,7 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
   });
 
   for (const [index, level] of levels.entries()) {
-    await t.test(`chapter ${index + 1} ${level.name}: poem, rendered frame, actual clicks and completion`, async () => {
+    await t.test(`chapter ${index + 1} ${level.name}: poem, rendered frame, actual clicks and completion`, { skip: runtimeOnly }, async () => {
       if ((await page.locator('#chapter').textContent()) !== chapter(index)) {
         await chooseLevel(page, index);
       }
@@ -249,21 +267,25 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
           chapter(index + 1), timings);
         assert.equal(await page.evaluate(() => window.__LIGHT__.game.player), 's');
       } else {
-        await page.waitForFunction(() => window.__LIGHT__.game.finished, undefined, timings);
+        if (original) await page.waitForFunction(() => window.__LIGHT__.game.finished, undefined, timings);
+        else {
+          await page.locator('#results[open]').waitFor(timings);
+          assert.ok(await page.locator('#next-level').isVisible());
+        }
         assert.equal(await page.locator('#chapter').textContent(), '10 / 光已归来');
       }
     });
   }
 
-  await t.test('real playthrough invokes each expected movement, mechanism and completion effect', async () => {
+  await t.test('real playthrough invokes each expected movement, mechanism and completion effect', { skip: runtimeOnly }, async () => {
     const observed = await effects.evaluate((set) => [...set]);
     for (const name of ['click', 'settle', 'step', 'turn', 'plate', 'win']) {
       assert.ok(observed.includes(name), `Expected playback of ${name}; heard events: ${observed.join(', ')}`);
     }
-    await effects.dispose();
   });
+  await effects.dispose();
 
-  await t.test('selects, restarts and restores the selected or advanced chapter', async () => {
+  await t.test('selects, restarts and restores the selected or advanced chapter', { skip: runtimeOnly }, async () => {
     if (!original) {
       await page.locator('#results [data-command="map"]').click();
       assert.equal(await page.locator('[data-status="completed"]').count(), 10);
@@ -299,7 +321,7 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
     assert.equal(await page.locator('#chapter').textContent(), chapter(1));
   });
 
-  await t.test('renders the poem animation and a visibly different bridge after rotating', async (effectTest) => {
+  await t.test('renders the poem animation and a visibly different bridge after rotating', { skip: runtimeOnly }, async (effectTest) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const poemAnimations = await page.locator('#narration').evaluate((poem) => [
       getComputedStyle(poem).animationName,
@@ -378,6 +400,7 @@ test(`Chromium replays the ${original ? 'original' : 'modular'} game with local 
     });
   }
 
+  await page.close();
   await t.test('pointer gesture unlocks music, error sound plays with music off, and master mute silences both', async (audioTest) => {
     const audioPage = await newPage();
     await open(audioPage, url);

@@ -4,13 +4,13 @@ const { changeAppearance, activeEquipment } = require('../src/character-customiz
 const { buyProduct } = require('../src/shop/index.ts');
 const { newProfile, encodeProfile, decodeProfile } = require('../src/storage/profile.ts');
 const { settleRewards } = require('../src/economy/rewards.ts');
-const { LEVEL_IDS } = require('../src/levels/index.ts');
+const { ORIGINAL_LEVEL_IDS } = require('../src/levels/index.ts');
 
 const at = '2026-12-29T12:00:00.000Z';
 
 function credited() {
   const profile = newProfile();
-  profile.progress.legacyClears = LEVEL_IDS.slice();
+  profile.progress.legacyClears = ORIGINAL_LEVEL_IDS.slice();
   const snapshot = JSON.parse(encodeProfile(profile));
   snapshot.version = 2;
   const migrated = decodeProfile(JSON.stringify(snapshot)).profile;

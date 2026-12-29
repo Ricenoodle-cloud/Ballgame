@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import type { Level, Position } from '../levels/types.ts';
+import type { Level, MovingPlatform, Position } from '../levels/types.ts';
 import type { Mark } from '../scenes/picking.ts';
 import { box, material, mesh, ring, road } from '../scenes/geometry.ts';
 import type { Palette } from '../scenes/geometry.ts';
-import { MECHANISM_SECONDS } from './rules.ts';
+import { mechanismDuration, MECHANISM_SECONDS } from './rules.ts';
 import type { MechanismTransition } from './rules.ts';
 
 interface MechanismFrame {
@@ -19,8 +19,31 @@ function interpolate(index: number, values: number[], frame: MechanismFrame): nu
   return THREE.MathUtils.lerp(values[rotation.from], values[rotation.next], t * t * (3 - 2 * t));
 }
 
+function dockPosition(device: MovingPlatform, level: Level, stop: number): Position {
+  const [x, y, z] = level.nodes[device.states[stop].dock];
+  return [x, y, z + 1.65];
+}
+
+function platformPosition(device: MovingPlatform, level: Level, index: number, frame: MechanismFrame): Position {
+  const phase = frame.rotating;
+  if (phase?.i !== index) return dockPosition(device, level, frame.states[index]);
+  const from = dockPosition(device, level, phase.from);
+  const to = dockPosition(device, level, phase.next);
+  const t = THREE.MathUtils.smoothstep(phase.elapsed, 0, mechanismDuration(device));
+  return [
+    THREE.MathUtils.lerp(from[0], to[0], t), THREE.MathUtils.lerp(from[1], to[1], t),
+    THREE.MathUtils.lerp(from[2], to[2], t),
+  ];
+}
+
 export function nodePosition(level: Level, node: string, frame: MechanismFrame): Position {
   const p: Position = [...level.nodes[node]];
+  const ferryIndex = level.mechanisms.findIndex(mechanism => mechanism.type === 'platform' && mechanism.node === node);
+  if (ferryIndex !== -1) {
+    const ferry = level.mechanisms[ferryIndex] as MovingPlatform;
+    const [x, y, z] = platformPosition(ferry, level, ferryIndex, frame);
+    return [x, y + .04, z];
+  }
   level.mechanisms.forEach((mechanism, i) => {
     if (mechanism.type === 'lift' && mechanism.node === node) {
       p[1] += interpolate(i, mechanism.states.map(state => state.height), frame);
@@ -81,6 +104,29 @@ export function buildMechanisms(world: THREE.Group, level: Level, palette: Palet
       return;
     }
 
+    if (mechanism.type === 'mirror' || mechanism.type === 'prism' || mechanism.type === 'filter') return;
+    if (mechanism.type === 'platform') {
+      const platform = new THREE.Group();
+      world.add(platform);
+      mark(mesh(new THREE.CylinderGeometry(.76, .62, .33, 6), blue, platform, 0, -.15, 0), { mechanism: i });
+      mark(mesh(new THREE.CylinderGeometry(.64, .64, .08, 6), gold, platform, 0, .025, 0), { mechanism: i });
+      ring(platform, .46, .093, purple);
+      mechanism.states.forEach(({ dock }, index) => {
+        const [x, y, z] = level.nodes[dock];
+        const beacon = mesh(new THREE.OctahedronGeometry(.12), gold, world, x + .62, y + .20, z + .55);
+        beacon.rotation.y = index;
+        if (index === 0) return;
+        const from = dockPosition(mechanism, level, index - 1);
+        const to = dockPosition(mechanism, level, index);
+        const rail = road(world, from, to, purple);
+        rail.scale.set(.065, .10, 1);
+        rail.position.y -= .17;
+        rail.castShadow = false;
+      });
+      updates.push(frame => platform.position.set(...platformPosition(mechanism, level, i, frame)));
+      return;
+    }
+
     const base = new THREE.Group();
     base.position.set(...level.nodes[mechanism.node]);
     world.add(base);
@@ -103,6 +149,7 @@ export function buildMechanisms(world: THREE.Group, level: Level, palette: Palet
       return;
     }
 
+    if (mechanism.type !== 'lift') return;
     for (const state of mechanism.states) {
       for (const edge of state.edges) {
         const other = edge[0] === mechanism.node ? edge[1] : edge[0];

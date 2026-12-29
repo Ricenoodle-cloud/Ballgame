@@ -13,5 +13,6 @@ export const ACHIEVEMENT_RARITY: Readonly<Partial<Record<string, Rarity>>> = {
   'quick-first': 'common', 'quick-ascent': 'rare', 'quick-weaving': 'rare',
   'optimal-bridge': 'common', 'optimal-trail': 'rare', 'optimal-return': 'rare',
   'touch-bridge': 'common', 'touch-lift': 'common', 'touch-light': 'common',
+  'prism-passage': 'rare', 'light-engineer': 'special', 'twenty-lights': 'special', 'crystal-archive': 'special',
   'mechanism-master': 'special', 'first-perfect': 'common', 'five-perfect': 'rare', 'all-perfect': 'special',
 };

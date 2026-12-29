@@ -1,3 +1,4 @@
+import { EXPANSION_IDS, EXPANSION_LEVELS } from './expansion.ts';
 import type { Bridge, Edge, Level, Lift, LightPlate, Position } from './types.ts';
 
 const N = (x: number, z: number, y = 0): Position => [x, y, z];
@@ -261,12 +262,12 @@ const originalLevels: Omit<Level, 'start' | 'goal'>[] = [
   },
 ];
 
-export const LEVELS: readonly Level[] = originalLevels.map((level) => ({
+export const ORIGINAL_LEVELS: readonly Level[] = originalLevels.map((level) => ({
   ...level,
   start: 's',
   goal: 'g',
 }));
-export const LEVEL_IDS = [
+export const ORIGINAL_LEVEL_IDS = [
   'first-light',
   'broken-bridge',
   'turn',
@@ -278,6 +279,8 @@ export const LEVEL_IDS = [
   'weaving-light',
   'return-of-light',
 ] as const;
+export const LEVELS: readonly Level[] = [...ORIGINAL_LEVELS, ...EXPANSION_IDS.map(id => EXPANSION_LEVELS[id])];
+export const LEVEL_IDS = [...ORIGINAL_LEVEL_IDS, ...EXPANSION_IDS] as const;
 export type LevelId = (typeof LEVEL_IDS)[number];
 
 export function levelAt(index: number): Level {

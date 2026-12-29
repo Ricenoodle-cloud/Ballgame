@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { GameState } = require('../src/core/game-state.ts');
-const { LEVEL_IDS } = require('../src/levels/index.ts');
+const { LEVEL_IDS, ORIGINAL_LEVEL_IDS } = require('../src/levels/index.ts');
 const { RULES, grade } = require('../src/progression/ratings.ts');
 const { recordRun, summarize } = require('../src/progression/records.ts');
 const { achievements, categories, unlockAchievements } = require('../src/progression/achievements.ts');
@@ -52,7 +52,7 @@ function shortestRealRoute(index) {
 }
 
 test('all ten rating targets include an exhaustive optimal route and have distinct local cutoffs', () => {
-  for (const [index, id] of LEVEL_IDS.entries()) {
+  for (const [index, id] of ORIGINAL_LEVEL_IDS.entries()) {
     const rule = RULES[id];
     assert.equal(shortestRealRoute(index), rule.optimal, id);
     assert.equal(solutions[index].length, rule.optimal, id);
@@ -110,8 +110,8 @@ test('all five achievement groups use evidence and keep their original unlock ti
   assert.equal(profile.achievements['all-journey'], later);
   assert.deepEqual(unlockAchievements(profile, stamp), []);
   assert.deepEqual(summarize(profile), {
-    completed: 10, total: 10, stars: 30, chapters: 1, chaptersTotal: 1, percent: 100,
-    earned: 16, totalPlayMs: 0, lastPlayedAt: null,
+    completed: 20, total: 20, stars: 60, chapters: 4, chaptersTotal: 4, percent: 100, crystals: 0,
+    earned: 18, totalPlayMs: 0, lastPlayedAt: null,
   });
 });
 

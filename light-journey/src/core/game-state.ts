@@ -1,6 +1,6 @@
 import { levelAt, LEVELS } from '../levels/index.ts';
 import type { Level } from '../levels/types.ts';
-import { connectedEdges, MECHANISM_SECONDS, mechanismRejection, togglePlates } from '../mechanisms/rules.ts';
+import { connectedEdges, mechanismDuration, mechanismRejection, nextMechanismState, togglePlates } from '../mechanisms/rules.ts';
 import type { MechanismTransition, MechanismRejection } from '../mechanisms/rules.ts';
 import { findPath, neighbour } from '../characters/path.ts';
 
@@ -10,7 +10,8 @@ type Rejection = MechanismRejection | 'busy' | 'void' | 'blocked' | 'stranded';
 export type GameEvent =
   | { type: 'level-loaded'; index: number }
   | { type: 'node-arrived'; node: string }
-  | { type: 'mechanism-settled'; index: number }
+  | { type: 'mechanism-settled'; index: number; automatic?: boolean }
+  | { type: 'crystal-found' }
   | { type: 'plates-toggled'; node: string; firstVisit: boolean }
   | { type: 'level-completed'; index: number };
 
@@ -25,6 +26,8 @@ export class GameState {
   complete = false;
   finished = false;
   clock = 0;
+  docking = 0;
+  foundCrystal = false;
   visited = new Set<string>();
   collected = new Set<string>();
   destination: string | null = null;
@@ -55,6 +58,8 @@ export class GameState {
     this.complete = false;
     this.finished = false;
     this.clock = 0;
+    this.docking = 0;
+    this.foundCrystal = false;
     this.visited = new Set([this.player]);
     this.collected = new Set();
     this.destination = null;
@@ -63,7 +68,9 @@ export class GameState {
   }
 
   edges(states = this.states) {
-    return connectedEdges(this.level, states);
+    const i = this.rotating?.i;
+    const traveling = states === this.states && i !== undefined && this.level.mechanisms[i].type === 'platform' ? i : undefined;
+    return connectedEdges(this.level, states, traveling);
   }
 
   path(from: string, to: string, states = this.states): string[] | null {
@@ -80,6 +87,7 @@ export class GameState {
     if (!this.level.nodes[to]) return this.#reject('void');
     const path = this.path(this.player, to);
     if (!path) return this.#reject('blocked');
+    if (this.level.chapter) this.lastError = '';
     this.destination = to;
     this.route = path.slice(1);
     this.moving = this.route.length > 0;
@@ -98,7 +106,9 @@ export class GameState {
     this.level.mechanisms.forEach((mechanism, i) => {
       if (mechanismRejection(mechanism, player)) return;
       const states = [...previous];
-      states[i] = (states[i] + 1) % mechanism.states.length;
+      const next = nextMechanismState(mechanism, player, states[i]);
+      if (next === states[i]) return;
+      states[i] = next;
       out.push({ action: { kind: 'mechanism', i }, p: player, s: states });
     });
     return out;
@@ -106,13 +116,14 @@ export class GameState {
 
   solution(player = this.player, states = this.states): Action[] | null {
     const queue: (Candidate & { actions: Action[] })[] = [{ p: player, s: [...states], actions: [] }];
-    const seen = new Set<string>();
+    const keyOf = (p: string, s: readonly number[]) => p + '|' + s.join(',');
+    const seen = new Set([keyOf(player, states)]);
     for (const entry of queue) {
-      const key = entry.p + '|' + entry.s.join(',');
-      if (seen.has(key)) continue;
-      seen.add(key);
       if (entry.p === this.level.goal) return entry.actions;
       for (const { p, s, action } of this.#rawActions(entry.p, entry.s)) {
+        const key = keyOf(p, s);
+        if (seen.has(key)) continue;
+        seen.add(key);
         queue.push({ p, s, actions: [...entry.actions, action] });
       }
     }
@@ -125,8 +136,10 @@ export class GameState {
     const rejection = mechanismRejection(mechanism, this.player);
     if (rejection) return this.#reject(rejection);
     const next = [...this.states];
-    next[i] = (next[i] + 1) % mechanism.states.length;
+    next[i] = nextMechanismState(mechanism, this.player, next[i]);
+    if (next[i] === this.states[i]) return this.#reject('docked');
     if (!this.solution(this.player, next)) return this.#reject('stranded');
+    this.lastError = '';
     this.rotating = { i, elapsed: 0, from: this.states[i], next: next[i] };
     return true;
   }
@@ -135,10 +148,20 @@ export class GameState {
     const rotating = this.rotating;
     if (rotating) {
       rotating.elapsed += dt;
-      if (rotating.elapsed >= MECHANISM_SECONDS - 1e-9) {
+      const device = this.level.mechanisms[rotating.i];
+      if (rotating.elapsed >= mechanismDuration(device) - 1e-9) {
         this.states[rotating.i] = rotating.next;
         this.rotating = null;
-        this.#emit({ type: 'mechanism-settled', index: rotating.i });
+        if (device.type === 'platform') this.docking = rotating.next === device.initial ? 0 : device.returnAfter ?? 0;
+        this.#emit({ type: 'mechanism-settled', index: rotating.i, automatic: rotating.automatic });
+      }
+    }
+    if (!rotating && this.docking > 0 && !this.moving && !this.complete) {
+      const i = this.level.mechanisms.findIndex(device => device.type === 'platform' && device.returnAfter !== undefined);
+      const device = this.level.mechanisms[i];
+      if (device?.type === 'platform' && device.node !== this.player) {
+        this.docking = Math.max(0, this.docking - dt);
+        if (this.docking === 0) this.rotating = { i, elapsed: 0, from: this.states[i], next: device.initial, automatic: true };
       }
     }
     if (this.complete) this.clock += dt;
@@ -150,6 +173,10 @@ export class GameState {
     this.player = node;
     this.visited.add(node);
     this.#emit({ type: 'node-arrived', node });
+    if (!this.foundCrystal && node === this.level.crystal) {
+      this.foundCrystal = true;
+      this.#emit({ type: 'crystal-found' });
+    }
     const changed = togglePlates(this.level, node, this.states);
     if (changed.length) {
       const firstVisit = !this.collected.has(node);

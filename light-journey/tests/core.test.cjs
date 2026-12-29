@@ -46,8 +46,8 @@ describe(name, () => {
   }
 
   test('preserves the ten names, poems, coordinates, edges, initial states and goals', () => {
-    assert.deepEqual(plain(LEVELS), levels);
-    assert.equal(LEVELS.length, solutions.length);
+    assert.deepEqual(plain(LEVELS.slice(0, 10)), levels);
+    assert.equal(LEVELS.length, name === 'original' ? solutions.length : 20);
   });
 
   for (const [index, level] of levels.entries()) {
@@ -64,7 +64,7 @@ describe(name, () => {
       assert.equal(game.advance(), false);
       game.tick(0.02);
       assert.equal(game.advance(), true);
-      if (index === levels.length - 1) {
+      if (name === 'original' && index === levels.length - 1) {
         assert.equal(game.finished, true);
         assert.equal(game.advance(), false);
       } else {

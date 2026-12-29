@@ -1,6 +1,7 @@
+import { LEVEL_IDS, LEVELS } from '../levels/index.ts';
 import type { LevelId } from '../levels/index.ts';
 
-const descriptions: Record<LevelId, string> = {
+const descriptions: Partial<Record<LevelId, string>> = {
   'first-light': '沿着相连的石阶，走向旅程的第一座光门。',
   'broken-bridge': '道路在这里中断。旋转桥面，让两边的平台重新相连。',
   turn: '同一座桥有不同的方向。看看每次转动接通了哪条路。',
@@ -13,7 +14,7 @@ const descriptions: Record<LevelId, string> = {
   'return-of-light': '用旅途中学到的机关技巧，走完最后一段光路。',
 };
 
-export const describeLevel = (id: LevelId) => descriptions[id];
+export const describeLevel = (id: LevelId) => descriptions[id] ?? LEVELS[LEVEL_IDS.indexOf(id)].hint;
 
 export const guide = [
   { symbol: '·', title: '点击节点，沿路前行', text: '点击或轻触相连的石阶，小旅人会沿着道路走到那里。遇到断路时，先看看附近的机关。' },

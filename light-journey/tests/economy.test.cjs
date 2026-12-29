@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { LEVEL_IDS } = require('../src/levels/index.ts');
+const { LEVEL_IDS, ORIGINAL_LEVEL_IDS } = require('../src/levels/index.ts');
 const { achievements, unlockAchievements } = require('../src/progression/achievements.ts');
 const { RULES } = require('../src/progression/ratings.ts');
 const { recordRun } = require('../src/progression/records.ts');
@@ -50,10 +50,10 @@ test('base reward distribution and legacy catalog prices match the design', () =
     'glacier-dream': 260, 'amber-sanctuary': 330 };
   for (const [id, price] of Object.entries(legacyPrices)) assert.equal(catalog.find(product => product.id === id)?.price, price);
   assert.equal(catalog.length, new Set(catalog.map(product => product.id)).size);
-  assert.equal(Object.values(ACHIEVEMENT_RARITY).reduce((sum, rarity) => sum + REWARDS.achievement[rarity], 0), 740);
+  assert.equal(Object.values(ACHIEVEMENT_RARITY).reduce((sum, rarity) => sum + REWARDS.achievement[rarity], 0), 1090);
   const profile = newProfile();
   for (const kind of ['bridge', 'lift', 'light']) profile.progress.mechanisms[kind] = at;
-  LEVEL_IDS.forEach((id, i) => score(profile, makeRun(i + 1, id, RULES[id].optimal, 14_000)));
+  ORIGINAL_LEVEL_IDS.forEach((id, i) => score(profile, makeRun(i + 1, id, RULES[id].optimal, 14_000)));
   assert.equal(profile.currency.balance, 1340);
 });
 

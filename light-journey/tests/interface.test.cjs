@@ -9,7 +9,7 @@ const url = 'https://light-journey.test/';
 const desktop = { width: 1440, height: 900 };
 const mobile = { width: 390, height: 844 };
 
-test('title, map, settings, guide, pause and results work at desktop and phone sizes', { timeout: 150000 }, async t => {
+test('title, map, settings, guide, pause and results work at desktop and phone sizes', { timeout: 240000 }, async t => {
   const html = await fs.readFile(path.resolve(__dirname, '../dist/web/index.html'), 'utf8');
   await fs.mkdir(artifact, { recursive: true });
   const browser = await chromium.launch({

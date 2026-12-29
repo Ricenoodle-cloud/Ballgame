@@ -4,7 +4,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { chromium, _electron } = require('playwright');
 const { newProfile, decodeProfile, encodeProfile } = require('../src/storage/profile.ts');
-const { LEVEL_IDS } = require('../src/levels/index.ts');
+const { ORIGINAL_LEVEL_IDS } = require('../src/levels/index.ts');
 const { unlockAchievements } = require('../src/progression/achievements.ts');
 const { settleRewards } = require('../src/economy/rewards.ts');
 
@@ -15,7 +15,7 @@ const binary = process.env.LIGHT_JOURNEY_ELECTRON_BINARY;
 
 function migrationFixture() {
   const profile = newProfile();
-  profile.progress.legacyClears = LEVEL_IDS.slice();
+  profile.progress.legacyClears = ORIGINAL_LEVEL_IDS.slice();
   const legacy = { ...JSON.parse(encodeProfile(profile)), version: 2 };
   const { profile: starting } = decodeProfile(JSON.stringify(legacy));
   const at = '2026-12-29T12:00:00.000Z';
@@ -69,7 +69,7 @@ test(`${binary ? 'Packaged Electron' : 'Chromium'} buys, previews, equips and pl
   await page.reload();
   assert.equal((await inspect()).robe, 'f6f0df');
   const migration = await read();
-  assert.equal(migration.version, 4);
+  assert.equal(migration.version, 5);
   assert.deepEqual(migration.cosmetics, { owned: [], equipped: {}, useDefault: true });
   await openAppearance();
   await stage.waitFor({ state: 'visible' });
@@ -188,6 +188,7 @@ test(`${binary ? 'Packaged Electron' : 'Chromium'} buys, previews, equips and pl
   assert.equal((await inspect()).robe, '6eb7a7');
 
   if (browser) {
+    await page.close();
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await phone.route(url, route => route.fulfill({ contentType: 'text/html', body: build }));
     await phone.goto(url);

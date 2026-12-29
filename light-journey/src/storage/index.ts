@@ -1,4 +1,4 @@
-import { LEVEL_IDS } from '../levels/index.ts';
+import { LEVEL_IDS, ORIGINAL_LEVEL_IDS } from '../levels/index.ts';
 import { decodeProfile, encodeProfile, newProfile, restoreLegacyAccess } from './profile.ts';
 import type { Profile } from './profile.ts';
 
@@ -26,7 +26,7 @@ export function createSaveStore(storage: StoragePort) {
         }
       }
       const old = storage.getItem(LEGACY_KEY);
-      if (old !== null && /^\d+$/.test(old) && LEVEL_IDS[Number(old)]) {
+      if (old !== null && /^\d+$/.test(old) && ORIGINAL_LEVEL_IDS[Number(old)]) {
         return restoreLegacyAccess(Number(old));
       }
     } catch {
@@ -55,7 +55,7 @@ export function createSaveStore(storage: StoragePort) {
       storage.setItem(PROFILE_KEY, serialized);
       observed = serialized;
       try {
-        storage.setItem(LEGACY_KEY, String(LEVEL_IDS.indexOf(profile.progress.lastLevelId)));
+        storage.setItem(LEGACY_KEY, String(Math.min(ORIGINAL_LEVEL_IDS.length - 1, LEVEL_IDS.indexOf(profile.progress.lastLevelId))));
       } catch {
         // The versioned profile has already been saved.
       }

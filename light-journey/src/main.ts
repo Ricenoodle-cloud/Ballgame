@@ -20,6 +20,8 @@ import './ui/menu.css';
 import './ui/journal.css';
 import './ui/shop.css';
 import './ui/customization.css';
+import './ui/expansion.css';
+import { expansionHud } from './ui/expansion.ts';
 import { activeEquipment, changeAppearance } from './character-customization/loadout.ts';
 import { settleRewards } from './economy/rewards.ts';
 import { buyProduct } from './shop/index.ts';
@@ -137,7 +139,7 @@ function bootstrap() {
     let ok: boolean;
     if (isDevice) {
       const device = game.level.mechanisms[hit.mechanism];
-      ok = device.type === 'lift' && game.player !== device.node && game.path(game.player, device.node)
+      ok = (device.type === 'lift' || device.type === 'platform') && game.player !== device.node && game.path(game.player, device.node)
         ? game.move(device.node) : game.rotate(hit.mechanism);
       if (ok) {
         audio.play('turn');
@@ -147,6 +149,12 @@ function bootstrap() {
       ok = game.move(hit.node);
     }
     if (!ok && game.lastError !== 'busy') rejectPointer();
+  });
+
+  const refreshPuzzle = expansionHud(index => {
+    if (!ui.inGame || session.paused || session.transitioning) return;
+    if (game.rotate(index)) audio.play('turn');
+    else if (game.lastError !== 'busy') rejectPointer();
   });
 
   function applySettings(update: Partial<GameSettings>) {
@@ -216,7 +224,9 @@ function bootstrap() {
     attemptAwards.clear();
     attemptId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     ui.showLevel(index);
-    view.load(game);
+    document.body.dataset.expansion = game.level.chapter ?? '';
+    view.load(game, Boolean(profile.progress.crystals[LEVEL_IDS[index]]));
+    refreshPuzzle(game, Boolean(profile.progress.crystals[LEVEL_IDS[index]]));
     view.setAppearance(activeEquipment(profile.cosmetics), profile.settings.cosmeticEffects);
     profile.progress.lastLevelId = LEVEL_IDS[index];
     store.save(profile);
@@ -230,11 +240,21 @@ function bootstrap() {
     if (event.type === 'node-arrived') {
       steps++;
     } else if (event.type === 'mechanism-settled') {
-      steps++;
+      if (!event.automatic) steps++;
       const device = game.level.mechanisms[event.index];
       if ('node' in device) view.sparkle(view.pos(game, device.node), 'mechanism');
       audio.play('settle');
-      usedMechanism(device.type);
+      if (!event.automatic) usedMechanism(device.type);
+    } else if (event.type === 'crystal-found') {
+      const id = LEVEL_IDS[game.index];
+      if (!profile.progress.crystals[id]) {
+        const stamp = new Date().toISOString();
+        profile.progress.crystals[id] = stamp;
+        audio.play('plate');
+        view.sparkle(view.pos(game, game.player), 'collect');
+        grant(stamp);
+        store.save(profile);
+      }
     } else if (event.type === 'plates-toggled') {
       audio.play('plate');
       usedMechanism('light');
@@ -281,6 +301,7 @@ function bootstrap() {
       if (game.complete) view.showCompletion(game);
       session.finishFrame(dt);
     }
+    refreshPuzzle(game, Boolean(profile.progress.crystals[LEVEL_IDS[game.index]]));
     view.render();
   }
   requestAnimationFrame(frame);

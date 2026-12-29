@@ -22,7 +22,7 @@ test('legacy chapter index migrates without assuming the chapter was completed',
   assert.equal(profile.progress.lastLevelId, 'star-trail');
   assert.equal(profile.progress.levels['star-trail'].completed, false);
   assert.equal(store.save(profile), true);
-  assert.equal(JSON.parse(backend.fields.get(PROFILE_KEY)).version, 4);
+  assert.equal(JSON.parse(backend.fields.get(PROFILE_KEY)).version, 5);
   assert.equal(backend.fields.get(LEGACY_KEY), '7');
 });
 

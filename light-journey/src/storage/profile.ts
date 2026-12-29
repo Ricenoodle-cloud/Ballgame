@@ -1,4 +1,4 @@
-import { LEVEL_IDS } from '../levels/index.ts';
+import { LEVEL_IDS, LEVELS, ORIGINAL_LEVEL_IDS } from '../levels/index.ts';
 import type { LevelId } from '../levels/index.ts';
 import type { Mechanism } from '../levels/types.ts';
 import { defaultSettings, normalizeSettings } from '../settings/index.ts';
@@ -15,7 +15,7 @@ import { readWallet, settleRewards } from '../economy/rewards.ts';
 import { defaultCosmetics, parseCosmetics, withOwnership } from '../character-customization/loadout.ts';
 import type { Cosmetics } from '../character-customization/loadout.ts';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface LevelProgress {
   unlocked: boolean;
@@ -37,6 +37,7 @@ export interface Profile {
     lastPlayedAt: string | null;
     runs: Run[];
     mechanisms: Partial<Record<Mechanism['type'], string>>;
+    crystals: Partial<Record<LevelId, string>>;
   };
   settings: GameSettings;
   tutorialSeen: boolean;
@@ -58,6 +59,7 @@ export function newProfile(): Profile {
       lastPlayedAt: null,
       runs: [],
       mechanisms: {},
+      crystals: {},
     },
     settings: { ...defaultSettings },
     tutorialSeen: false,
@@ -88,7 +90,8 @@ export function nickname(input: string): string {
 
 export function restoreLegacyAccess(index: number): Profile {
   const profile = newProfile();
-  profile.progress.legacyAccess = LEVEL_IDS.slice(0, index + 1);
+  index = Math.min(index, ORIGINAL_LEVEL_IDS.length - 1);
+  profile.progress.legacyAccess = ORIGINAL_LEVEL_IDS.slice(0, index + 1);
   for (const id of profile.progress.legacyAccess) profile.progress.levels[id] = emptyLevel();
   profile.progress.lastLevelId = LEVEL_IDS[index] ?? LEVEL_IDS[0];
   return profile;
@@ -116,7 +119,7 @@ function readV1(data: Record<string, unknown>): Profile | null {
   const last = isLevelId(progress.lastLevelId) ? LEVEL_IDS.indexOf(progress.lastLevelId) : 0;
   const profile = restoreLegacyAccess(last);
   const levels = object(progress.levels)!;
-  for (const id of LEVEL_IDS) {
+  for (const id of ORIGINAL_LEVEL_IDS) {
     const item = object(levels[id]);
     if (item?.unlocked === true && !profile.progress.legacyAccess.includes(id)) profile.progress.legacyAccess.push(id);
     if (item?.completed === true) profile.progress.legacyClears.push(id);
@@ -127,7 +130,8 @@ function readV1(data: Record<string, unknown>): Profile | null {
 }
 
 function levelList(value: unknown): LevelId[] | null {
-  return Array.isArray(value) && value.every(isLevelId) && new Set(value).size === value.length ? value : null;
+  return Array.isArray(value) && value.every(id => ORIGINAL_LEVEL_IDS.some(candidate => candidate === id)) &&
+    new Set(value).size === value.length ? value : null;
 }
 
 function validRun(value: unknown): value is Run {
@@ -186,6 +190,12 @@ function readProgress(data: Record<string, unknown>): Profile | null {
     if (!known || !isTimestamp(stamp)) return null;
     profile.progress.mechanisms[known] = stamp;
   }
+  const crystals = data.version === SAVE_VERSION ? object(progress.crystals) : {};
+  if (!crystals) return null;
+  for (const [id, stamp] of Object.entries(crystals)) {
+    if (!isLevelId(id) || !LEVELS[LEVEL_IDS.indexOf(id)].crystal || !profile.progress.levels[id]?.unlocked || !isTimestamp(stamp)) return null;
+    profile.progress.crystals[id] = stamp;
+  }
   for (const [id, stamp] of Object.entries(recordedAwards)) {
     const award = achievements.find(candidate => candidate.id === id);
     if (!award || !isTimestamp(stamp) || !award.earned(profile)) return null;
@@ -200,14 +210,14 @@ export function decodeProfile(serialized: string): { profile: Profile } | { futu
   if (!data) return null;
   if (typeof data.version === 'number' && data.version > SAVE_VERSION) return { future: true };
   const profile = data.version === 1 ? readV1(data) :
-    data.version === 2 || data.version === 3 || data.version === SAVE_VERSION ? readProgress(data) : null;
+    data.version === 2 || data.version === 3 || data.version === 4 || data.version === SAVE_VERSION ? readProgress(data) : null;
   if (!profile) return null;
-  const wallet = data.version === 3 || data.version === SAVE_VERSION
+  const wallet = data.version === 3 || data.version === 4 || data.version === SAVE_VERSION
     ? readWallet(profile, data.currency, isTimestamp)
     : settleRewards(profile, new Date().toISOString());
   if (!wallet) return null;
   profile.currency = wallet;
-  const cosmetics = data.version === SAVE_VERSION
+  const cosmetics = data.version === 4 || data.version === SAVE_VERSION
     ? parseCosmetics(data.cosmetics, wallet) : withOwnership(defaultCosmetics(), wallet);
   if (!cosmetics) return null;
   profile.cosmetics = cosmetics;

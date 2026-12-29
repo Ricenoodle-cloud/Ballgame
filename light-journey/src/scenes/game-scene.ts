@@ -5,9 +5,11 @@ import type { Equipment } from '../character-customization/loadout.ts';
 import type { Level, Position } from '../levels/types.ts';
 import type { MechanismTransition } from '../mechanisms/rules.ts';
 import { buildMechanisms, nodePosition } from '../mechanisms/visuals.ts';
-import { box, createPalette, mesh, ring, road } from './geometry.ts';
+import { box, createPalette, mesh, ring, road, slopedRoad } from './geometry.ts';
 import { createPicking } from './picking.ts';
 import type { Hit, Mark } from './picking.ts';
+import { buildExpansion } from '../mechanisms/expansion-visuals.ts';
+import { optical } from '../mechanisms/optics.ts';
 import { createTitleScene } from './start-scene.ts';
 
 interface SceneFrame {
@@ -20,6 +22,7 @@ interface SceneFrame {
   readonly moving: boolean;
   readonly clock: number;
   readonly complete: boolean;
+  readonly foundCrystal: boolean;
 }
 type Spark = Parameters<ReturnType<typeof buildEffects>['sparkle']>[1];
 
@@ -53,11 +56,13 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
   let updateMechanisms: ReturnType<typeof buildMechanisms>;
   let lamp: THREE.PointLight;
   let time = 0;
+  let area = 8.5;
+  let expansion: ReturnType<typeof buildExpansion> | undefined;
   let deny = 0;
 
   function resize() {
     const aspect = innerWidth / innerHeight;
-    const v = aspect < 1 ? 9 / aspect : 8.5;
+    const v = aspect < 1 ? Math.max(9, area) / aspect : area;
     camera.left = -v * aspect;
     camera.right = v * aspect;
     camera.top = v;
@@ -94,7 +99,7 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     return light;
   }
 
-  function load(state: SceneFrame) {
+  function load(state: SceneFrame, crystalSaved = false) {
     if (world) {
       player.actor.removeFromParent();
       scene.remove(world);
@@ -113,7 +118,7 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     deny = 0;
 
     for (const [id, coordinates] of Object.entries(level.nodes)) {
-      if (level.mechanisms.some(device => 'node' in device && device.node === id)) continue;
+      if (level.mechanisms.some(device => 'node' in device && !optical(device) && device.node === id)) continue;
       const tile = new THREE.Group();
       tile.position.set(...coordinates);
       group.add(tile);
@@ -121,9 +126,17 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
       box(tile, 0, -.59, 0, 1.3, .16, 1.3, blue);
       ring(tile, .15, .015, gold);
     }
-    for (const [a, b] of level.edges) mark(road(group, level.nodes[a], level.nodes[b], cream), { node: b });
+    for (const [a, b] of level.edges) {
+      if (level.chapter) slopedRoad(group, level.nodes[a], level.nodes[b], cream);
+      else mark(road(group, level.nodes[a], level.nodes[b], cream), { node: b });
+    }
     updateMechanisms = buildMechanisms(group, level, palette, mark);
     lamp = buildGoal(group, level, mark);
+    expansion = level.chapter ? buildExpansion(group, level, mark, crystalSaved) : undefined;
+    scene.background = new THREE.Color(level.chapter === 'stars' ? '#282c53' : level.chapter ? '#dfe7ee' : '#e8e9e7');
+    const fogColor = level.chapter === 'stars' ? '#32355b' : level.chapter ? '#dfe7ee' : '#e8e9e7';
+    scene.fog = new THREE.Fog(fogColor, level.finale ? 38 : 28, level.finale ? 88 : 65);
+    area = level.finale ? 13.7 : level.chapter ? 9.9 : 8.5;
     if (player) player.reset(group, pos(state, state.player));
     else player = buildPlayer(group, palette, pos(state, state.player));
     effects = buildEffects(group, gold);
@@ -136,6 +149,7 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     camera.lookAt(center);
     resize();
     updateMechanisms(state, 1, time);
+    expansion?.(state.states, time, state.foundCrystal, 0);
   }
 
   function tick(state: SceneFrame, dt: number, onStep: () => void, onArrival: () => void) {
@@ -144,11 +158,18 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     player.animate(state.moving, time);
     player.appearance.tick(dt, state.moving);
     updateMechanisms(state, dt, time);
+    const rotation = state.rotating?.i;
+    const ferry = rotation !== undefined && state.level.mechanisms[rotation].type === 'platform' ? rotation : undefined;
+    expansion?.(state.states, time, state.foundCrystal, state.complete ? state.clock : 0, ferry);
     deny = Math.max(0, deny - dt);
     const amplitude = deny * .32;
     camera.position.copy(center).add(new THREE.Vector3(
       12 + Math.sin(time * 91) * amplitude, 15 + Math.cos(time * 77) * amplitude, 18,
     ));
+    if (state.level.finale && state.complete) {
+      const reveal = THREE.MathUtils.smoothstep(state.clock, .2, 2.8);
+      camera.position.add(new THREE.Vector3(3 * reveal, 1.8 * reveal, -3.8 * reveal));
+    }
     camera.lookAt(center);
     effects.update(dt, time, state.complete);
   }

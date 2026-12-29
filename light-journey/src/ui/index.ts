@@ -412,9 +412,10 @@ export function createUi(actions: UiActions) {
     veil(visible: boolean) { veil.classList.toggle('active', visible); },
     finish(seconds: number) {
       const last = gameIndex === LEVELS.length - 1;
-      if (last) chapter.textContent = '10 / 光已归来';
+      if (last) chapter.textContent = `${LEVELS.length} / 光已归来`;
+      if (gameIndex === 9) chapter.textContent = '10 / 光已归来';
       const level = LEVELS[gameIndex];
-      element('results-title').textContent = last ? '光已归来' : `${level.name} · 已通关`;
+      element('results-title').textContent = last || gameIndex === 9 ? '光已归来' : `${level.name} · 已通关`;
       element('results-poem').textContent = level.poem;
       const result = actions.result();
       const stars = element('results-stars');
