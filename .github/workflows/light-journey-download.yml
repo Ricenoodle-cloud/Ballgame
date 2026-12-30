@@ -1,0 +1,38 @@
+name: Publish the verified Light Journey 2.0 download
+
+on:
+  push:
+    branches: [light-journey/final-release]
+    paths: [.github/workflows/light-journey-download.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: light-journey-v2.0.0
+    steps:
+      - name: Download the successful Windows run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '52773680977'
+          name: Light-Journey-Windows
+          path: verified
+      - name: Verify the executable and create the ZIP
+        working-directory: verified
+        run: |
+          printf '%s  %s\n' 019c66beb3c90a4741e7934ddb3d9e6a99afa3b809c798f93c38366f7b9e97a8 release/Light-Journey-Windows.exe | sha256sum --check
+          jq -e '.pass and .firewallCoverage and .reopened and .platform == "win32" and .arch == "x64"' release/first-start.json release/second-start.json
+          zip -q -r ../Light-Journey-Windows.zip release app
+          unzip -tq ../Light-Journey-Windows.zip
+      - name: Attach downloads to the draft release
+        run: |
+          gh release upload "$RELEASE_TAG" +            verified/release/Light-Journey-Windows.exe Light-Journey-Windows.zip verified/release/SHA256.txt +            --repo "$GITHUB_REPOSITORY"
+      - name: Publish without changing the repository's latest release
+        run: gh release edit "$RELEASE_TAG" --draft=false --latest=false --repo "$GITHUB_REPOSITORY"
