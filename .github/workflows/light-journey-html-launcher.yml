@@ -1,0 +1,75 @@
+name: Light Journey standalone HTML launcher
+
+on:
+  push:
+    branches: [light-journey/html-launcher]
+    paths:
+      - 'light-journey/desktop-lite/**'
+      - '.github/workflows/light-journey-html-launcher.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: light-journey
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the existing game and native launcher
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          cmd /d /c desktop-lite\build.cmd
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
+      - name: Verify the native Windows launcher and embedded build
+        run: |
+          $file = Resolve-Path 'desktop-lite/build/Light-Journey-HTML.exe'
+          $bytes = [IO.File]::ReadAllBytes($file)
+          $header = [BitConverter]::ToInt32($bytes, 0x3c)
+          if ([BitConverter]::ToUInt16($bytes, $header + 4) -ne 0x8664) { throw 'Expected an x64 executable' }
+          if ($bytes.Length -ge 1MB) { throw 'The HTML launcher must remain below 1 MiB' }
+          $html = Join-Path $env:LOCALAPPDATA 'Light Journey HTML\index.html'
+          $expected = (Get-FileHash 'dist/web/index.html').Hash
+          if ($expected -ne '1aae74bcf22a601db51648ab378343acbfb218ab7af27144d46038ca86fb2755') {
+            throw 'The web build differs from the released game'
+          }
+          foreach ($attempt in @('first launch', 'cache reuse', 'cache recovery')) {
+            if ($attempt -eq 'cache recovery') { Set-Content -LiteralPath $html -Value 'changed' }
+            $process = Start-Process -FilePath $file -ArgumentList '--extract-only' -PassThru
+            if (!$process.WaitForExit(10000) -or $process.ExitCode -ne 0) { throw "$attempt failed" }
+            if ((Get-FileHash $html).Hash -ne $expected) { throw 'Embedded HTML differs from the web build' }
+            if ($attempt -eq 'cache reuse' -and (Get-Item $html).LastWriteTimeUtc -ne $written) { throw 'Cache was rewritten' }
+            $written = (Get-Item $html).LastWriteTimeUtc
+          }
+          "LIGHT_JOURNEY_TEST_FILE=$html" >> $env:GITHUB_ENV
+          "Launcher size: $($bytes.Length) bytes"
+      - name: Play the extracted HTML in a browser with network disabled
+        run: |
+          $paths = @(
+            "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+            "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          )
+          $browser = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!$browser) { throw 'A Chromium browser is required for the offline test' }
+          $env:LIGHT_JOURNEY_CHROMIUM_PATH = $browser
+          npm run test:release
+      - name: Open the embedded HTML using the Windows default app
+        run: |
+          $process = Start-Process -FilePath 'desktop-lite/build/Light-Journey-HTML.exe' -PassThru
+          if (!$process.WaitForExit(10000) -or $process.ExitCode -ne 0) { throw 'Windows could not open the installed HTML handler' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Light-Journey-HTML
+          path: light-journey/desktop-lite/build/Light-Journey-HTML.exe
+          if-no-files-found: error
+      - name: Attach the tested launcher to the public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload light-journey-v2.0.0 desktop-lite/build/Light-Journey-HTML.exe --repo "$env:GITHUB_REPOSITORY"
