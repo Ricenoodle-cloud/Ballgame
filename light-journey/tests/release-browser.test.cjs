@@ -7,23 +7,41 @@ const { test } = require('node:test');
 
 const file = path.resolve(process.env.LIGHT_JOURNEY_TEST_FILE ?? path.join(__dirname, '../dist/web/index.html'));
 const output = path.resolve(__dirname, '../dist/release-qa');
-const products = process.env.LIGHT_JOURNEY_FIREFOX_PATH ? [['Firefox', firefox, process.env.LIGHT_JOURNEY_FIREFOX_PATH]] :
+const hosted = process.env.LIGHT_JOURNEY_RELEASE_URL;
+const target = hosted ?? pathToFileURL(file).href;
+const products = process.env.LIGHT_JOURNEY_FIREFOX === '1' ? [['Firefox', firefox, process.env.LIGHT_JOURNEY_FIREFOX_PATH]] :
   [['Chromium', chromium, process.env.LIGHT_JOURNEY_CHROMIUM_PATH]];
 for (const [name, browserType, executablePath] of products) {
-  test(`${name} plays the physical HTML with the browser offline and restores its progress`, { timeout: 110000 }, async t => {
+  test(`${name} plays the ${hosted ? 'published game' : 'physical HTML offline'} and restores progress`, { timeout: 110000 }, async t => {
     await fs.mkdir(output, { recursive: true });
-    const browser = await browserType.launch({ executablePath, args: name === 'Chromium' ? ['--enable-unsafe-swiftshader'] : [] });
+    const browser = await browserType.launch({
+      executablePath,
+      headless: process.env.LIGHT_JOURNEY_HEADED !== '1',
+      args: name === 'Chromium' ? ['--enable-unsafe-swiftshader'] : [],
+    });
     t.after(() => browser.close());
-    const context = await browser.newContext({ offline: true, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ offline: !hosted, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
     const requests = [];
     const errors = [];
-    await context.route(/^https?:/, route => { requests.push(route.request().url()); return route.abort(); });
+    await context.route(/^https?:/, route => {
+      const requested = route.request().url();
+      if (hosted && new URL(requested).origin === new URL(hosted).origin) return route.continue();
+      requests.push(requested);
+      return route.abort();
+    });
     const page = await context.newPage();
+    if (!hosted && name === 'Chromium') {
+      const protocol = await context.newCDPSession(page);
+      await protocol.send('Network.overrideNetworkState', {
+        offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+      });
+    }
     page.on('pageerror', err => errors.push(err.message));
     page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
-    await page.goto(pathToFileURL(file).href);
+    const response = await page.goto(target);
+    if (hosted) assert.equal(response.status(), 200);
     await page.waitForFunction(() => Boolean(window.__LIGHT__));
-    assert.equal(await page.evaluate(() => navigator.onLine), false);
+    assert.equal(await page.evaluate(() => navigator.onLine), Boolean(hosted));
     assert.equal(await page.evaluate(() => window.__LIGHT__.LEVELS.length), 20);
     assert.equal(await page.evaluate(() => window.__LIGHT__.revision), '160');
     await page.screenshot({ path: path.join(output, name + '-title.png') });
@@ -31,6 +49,7 @@ for (const [name, browserType, executablePath] of products) {
     assert.equal(await page.locator('#map .map-node').count(), 20);
     await page.screenshot({ path: path.join(output, name + '-map.png') });
     await page.locator('#map-back').click();
+    await page.waitForFunction(() => document.activeElement?.id === 'continue-game');
     await page.keyboard.press('Enter');
     await page.locator('#tutorial-skip').click();
     await page.keyboard.press('k');
@@ -55,12 +74,12 @@ for (const [name, browserType, executablePath] of products) {
     assert.deepEqual(errors, []);
 
     await context.close();
-    const phone = await browser.newPage({ offline: true, viewport: { width: 390, height: 844 }, hasTouch: name === 'Chromium' });
-    await phone.goto(pathToFileURL(file).href);
+    const phone = await browser.newPage({ offline: !hosted, viewport: { width: 390, height: 844 }, hasTouch: name === 'Chromium' });
+    await phone.goto(target);
     await phone.locator('#continue-game').waitFor();
     assert.equal(await phone.locator('#home').evaluate(screen => screen.scrollWidth <= screen.clientWidth + 1), true);
     await phone.screenshot({ path: path.join(output, name + '-phone.png') });
     await phone.close();
-    t.diagnostic('Physical file://, navigator.onLine=false, zero attempted network requests, keyboard/pointer, completion, reload and phone layout');
+    t.diagnostic(`${hosted ? 'Public HTTPS' : 'Physical file://, navigator.onLine=false'}, no external requests, keyboard/pointer, completion, reload and phone layout`);
   });
 }

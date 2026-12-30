@@ -2,7 +2,7 @@ const { app, BrowserWindow, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { pathToFileURL } = require('node:url');
+const { fileURLToPath } = require('node:url');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -12,6 +12,11 @@ const blockedRequests = [];
 const releaseTest = Boolean(testPath && process.argv.includes('--release-check'));
 const reopenTest = Boolean(releaseTest && process.argv.includes('--verify-reopen'));
 const screenshot = process.argv.find(argument => argument.startsWith('--release-screenshot='))?.slice('--release-screenshot='.length);
+const testProfile = releaseTest && process.argv.find(argument => argument.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length);
+if (testProfile) {
+  fs.mkdirSync(testProfile, { recursive: true });
+  app.setPath('userData', testProfile);
+}
 
 function writeReport(result) {
   fs.writeFileSync(testPath, JSON.stringify(result, null, 2));
@@ -105,9 +110,12 @@ async function verifyAudio(win, entry, consoleErrors) {
       };
     })()`);
     if (screenshot) fs.writeFileSync(screenshot, (await win.webContents.capturePage()).toPNG());
+    if (releaseTest) win.webContents.session.flushStorageData();
     const windowPassed = !releaseTest || (windowCheck.size.join() === '960,640' &&
       windowCheck.fullScreen && windowCheck.restored && result.offline && result.reopened && result.saved);
-    const sameEntry = win.webContents.getURL().split('?')[0] === pathToFileURL(entry).href;
+    const loadedUrl = win.webContents.getURL();
+    const absolutePath = filename => process.platform === 'win32' ? path.normalize(filename).toLowerCase() : path.normalize(filename);
+    const sameEntry = loadedUrl.startsWith('file:') && absolutePath(fileURLToPath(loadedUrl)) === absolutePath(entry);
     writeReport({
       ...result,
       window: windowCheck,
@@ -115,6 +123,7 @@ async function verifyAudio(win, entry, consoleErrors) {
       arch: process.arch,
       electron: process.versions.electron,
       entry,
+      loadedUrl,
       sameEntry,
       sha256: createHash('sha256').update(fs.readFileSync(entry)).digest('hex'),
       blockedRequests,
@@ -129,7 +138,7 @@ async function verifyAudio(win, entry, consoleErrors) {
   }
 }
 
-function createWindow() {
+async function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 850, minWidth: 700, minHeight: 600,
     backgroundColor: '#e8e9e7', autoHideMenuBar: true, title: '光的旅程',
@@ -151,10 +160,23 @@ function createWindow() {
     });
     win.webContents.once('did-finish-load', () => void verifyAudio(win, entry, errors));
   }
-  win.loadFile(entry, { query: { desktop: '1' } }).catch(error => {
+  try {
+    if (releaseTest) {
+      const debugging = win.webContents.debugger;
+      debugging.attach('1.3');
+      await debugging.sendCommand('Network.enable');
+      await debugging.sendCommand('Network.emulateNetworkConditions', {
+        offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+      });
+      await debugging.sendCommand('Network.overrideNetworkState', {
+        offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+      });
+    }
+    await win.loadFile(entry, { query: { desktop: '1' } });
+  } catch (error) {
     if (testPath) writeReport({ pass: false, error: String(error), entry });
     else console.error('Unable to load the Light Journey production build', error);
-  });
+  }
 }
 
 app.whenReady().then(() => {
@@ -167,7 +189,7 @@ app.whenReady().then(() => {
       if (testPath) blockedRequests.push(url);
       callback({ cancel: true });
     });
-  createWindow();
-  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+  void createWindow();
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) void createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
