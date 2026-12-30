@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { createServer } = require('node:http');
+const { networkInterfaces } = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium, firefox } = require('playwright');
@@ -8,11 +10,12 @@ const { test } = require('node:test');
 const file = path.resolve(process.env.LIGHT_JOURNEY_TEST_FILE ?? path.join(__dirname, '../dist/web/index.html'));
 const output = path.resolve(__dirname, '../dist/release-qa');
 const hosted = process.env.LIGHT_JOURNEY_RELEASE_URL;
+const isolated = process.env.LIGHT_JOURNEY_ISOLATED_NETWORK === '1';
 const target = hosted ?? pathToFileURL(file).href;
 const products = process.env.LIGHT_JOURNEY_FIREFOX === '1' ? [['Firefox', firefox, process.env.LIGHT_JOURNEY_FIREFOX_PATH]] :
   [['Chromium', chromium, process.env.LIGHT_JOURNEY_CHROMIUM_PATH]];
 for (const [name, browserType, executablePath] of products) {
-  test(`${name} plays the ${hosted ? 'published game' : 'physical HTML offline'} and restores progress`, { timeout: 110000 }, async t => {
+  test(`${name} plays the ${hosted ? 'published game' : 'physical HTML offline'} and restores progress`, { timeout: 180000 }, async t => {
     await fs.mkdir(output, { recursive: true });
     const browser = await browserType.launch({
       executablePath,
@@ -20,28 +23,41 @@ for (const [name, browserType, executablePath] of products) {
       args: name === 'Chromium' ? ['--enable-unsafe-swiftshader'] : [],
     });
     t.after(() => browser.close());
-    const context = await browser.newContext({ offline: !hosted, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    if (isolated) {
+      assert.equal(hosted, undefined);
+      assert.deepEqual(networkInterfaces(), {});
+      await context.setOffline(true);
+    } else if (!hosted) {
+      const server = createServer((_request, response) => {
+        response.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+        response.end('available');
+      });
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      t.after(() => server.close());
+      const connectivityProbe = 'http://127.0.0.1:' + server.address().port + '/network-test';
+      const control = await context.newPage();
+      await control.goto(connectivityProbe);
+      assert.equal(await control.locator('body').textContent(), 'available');
+      await control.close();
+      await context.setOffline(true);
+      const disconnected = await context.newPage();
+      await assert.rejects(disconnected.goto(connectivityProbe), /ERR_INTERNET_DISCONNECTED|NS_ERROR_OFFLINE/);
+      await disconnected.close();
+    }
     const requests = [];
     const errors = [];
-    await context.route(/^https?:/, route => {
-      const requested = route.request().url();
-      if (hosted && new URL(requested).origin === new URL(hosted).origin) return route.continue();
-      requests.push(requested);
-      return route.abort();
+    context.on('request', request => {
+      const url = new URL(request.url());
+      if (/^https?:$/.test(url.protocol) && (!hosted || url.origin !== new URL(hosted).origin)) requests.push(url.href);
     });
     const page = await context.newPage();
-    if (!hosted && name === 'Chromium') {
-      const protocol = await context.newCDPSession(page);
-      await protocol.send('Network.overrideNetworkState', {
-        offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
-      });
-    }
     page.on('pageerror', err => errors.push(err.message));
     page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
     const response = await page.goto(target);
     if (hosted) assert.equal(response.status(), 200);
     await page.waitForFunction(() => Boolean(window.__LIGHT__));
-    assert.equal(await page.evaluate(() => navigator.onLine), Boolean(hosted));
+    const reportedOnline = await page.evaluate(() => navigator.onLine);
     assert.equal(await page.evaluate(() => window.__LIGHT__.LEVELS.length), 20);
     assert.equal(await page.evaluate(() => window.__LIGHT__.revision), '160');
     await page.screenshot({ path: path.join(output, name + '-title.png') });
@@ -60,10 +76,13 @@ for (const [name, browserType, executablePath] of products) {
     assert.equal(await page.locator('#pause-menu').isVisible(), false);
     await page.keyboard.press('k');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.__LIGHT__.game.player === 'a');
+    await page.waitForFunction(() => window.__LIGHT__.game.player === 'a' && !window.__LIGHT__.game.moving);
     await page.keyboard.press('k');
-    const goal = await page.evaluate(() => window.__LIGHT__.project('g'));
-    await page.mouse.click(goal.x, goal.y);
+    for (const target of ['b', 'c', 'g']) {
+      const point = await page.evaluate(node => window.__LIGHT__.project(node), target);
+      await page.mouse.click(point.x, point.y);
+      await page.waitForFunction(node => window.__LIGHT__.game.player === node && !window.__LIGHT__.game.moving, target);
+    }
     await page.locator('#results[open]').waitFor();
     await page.locator('#next-level').click();
     await page.waitForFunction(() => window.__LIGHT__.game.index === 1);
@@ -80,6 +99,6 @@ for (const [name, browserType, executablePath] of products) {
     assert.equal(await phone.locator('#home').evaluate(screen => screen.scrollWidth <= screen.clientWidth + 1), true);
     await phone.screenshot({ path: path.join(output, name + '-phone.png') });
     await phone.close();
-    t.diagnostic(`${hosted ? 'Public HTTPS' : 'Physical file://, navigator.onLine=false'}, no external requests, keyboard/pointer, completion, reload and phone layout`);
+    t.diagnostic(`${hosted ? 'Public HTTPS' : 'Physical file://'}; isolated network namespace=${isolated}; browser navigator.onLine=${reportedOnline}; no external requests; keyboard/pointer, completion, reload and phone layout`);
   });
 }

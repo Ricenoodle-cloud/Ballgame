@@ -38,18 +38,33 @@ jobs:
           $webHash = (Get-FileHash ../dist/web/index.html -Algorithm SHA256).Hash.ToLowerInvariant()
           $stagedHash = (Get-FileHash app/index.html -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($stagedHash -ne $webHash) { throw 'Web and staged HTML differ' }
-          foreach ($attempt in @('first-start', 'second-start')) {
-            $report = Join-Path (Resolve-Path release) "$attempt.json"
-            $screenshot = Join-Path (Resolve-Path release) "$attempt.png"
-            $arguments = @("--audio-self-test=`"$report`"", "--user-data-dir=`"$profile`"", "--release-screenshot=`"$screenshot`"", '--release-check')
-            if ($attempt -eq 'second-start') { $arguments += '--verify-reopen' }
-            $test = Start-Process -FilePath $portable -ArgumentList $arguments -PassThru
-            if (!$test.WaitForExit(90000)) { $test.Kill(); throw "Portable application timed out on $attempt" }
-            if (!(Test-Path $report)) { throw "Missing renderer report for $attempt" }
-            Get-Content $report
-            $result = Get-Content $report -Raw | ConvertFrom-Json
-            if ($test.ExitCode -ne 0 -or !$result.pass -or $result.sha256 -ne $webHash) { throw "Portable diagnostics failed on $attempt" }
-            if ($result.platform -ne 'win32' -or $result.arch -ne 'x64') { throw 'Unexpected platform or architecture' }
+          $temporary = Join-Path $env:RUNNER_TEMP 'light-journey-extract'
+          New-Item -ItemType Directory -Force $temporary | Out-Null
+          $build = (Get-Content package.json -Raw | ConvertFrom-Json).build
+          $innerPath = Join-Path (Join-Path $temporary $build.portable.unpackDirName) "$($build.productName).exe"
+          $env:LIGHT_JOURNEY_FIREWALLED_EXE = $innerPath
+          $env:TEMP = $temporary
+          $env:TMP = $temporary
+          $rule = New-NetFirewallRule -DisplayName 'Light Journey portable QA network block' -Direction Outbound -Action Block -Program $innerPath -Profile Any
+          try {
+            if (!(Get-NetFirewallProfile | Where-Object { $_.Enabled -eq 'True' })) { throw 'Windows Firewall is disabled' }
+            foreach ($attempt in @('first-start', 'second-start')) {
+              $report = Join-Path (Resolve-Path release) "$attempt.json"
+              $screenshot = Join-Path (Resolve-Path release) "$attempt.png"
+              $arguments = @("--audio-self-test=`"$report`"", "--user-data-dir=`"$profile`"", "--release-screenshot=`"$screenshot`"", '--release-check')
+              if ($attempt -eq 'second-start') { $arguments += '--verify-reopen' }
+              $test = Start-Process -FilePath $portable -ArgumentList $arguments -PassThru
+              if (!$test.WaitForExit(90000)) { $test.Kill(); throw "Portable application timed out on $attempt" }
+              if (!(Test-Path $report)) { throw "Missing renderer report for $attempt" }
+              Get-Content $report
+              $result = Get-Content $report -Raw | ConvertFrom-Json
+              if ($test.ExitCode -ne 0 -or !$result.pass -or !$result.firewallCoverage -or $result.sha256 -ne $webHash) {
+                throw "Portable diagnostics failed on $attempt"
+              }
+              if ($result.platform -ne 'win32' -or $result.arch -ne 'x64') { throw 'Unexpected platform or architecture' }
+            }
+          } finally {
+            Remove-NetFirewallRule -Name $rule.Name
           }
           (Get-FileHash $portable -Algorithm SHA256).Hash | Set-Content release/SHA256.txt
       - uses: actions/upload-artifact@v4
