@@ -32,8 +32,8 @@ export function buildExpansion(world: THREE.Group, level: Level, mark: Mark, alr
     const base = ornament(new THREE.CylinderGeometry(.21, .28, .48, 6), point.x, y + .3, point.z);
     const surface = new THREE.MeshStandardMaterial({
       color: device.type === 'mirror' ? '#c8eef7' : device.type === 'filter' ? '#aa7de2' : '#67b8dd',
-      metalness: .35, roughness: .19, emissive: '#859be3', emissiveIntensity: .19,
-      transparent: device.type !== 'mirror', opacity: .86,
+      metalness: .25, roughness: .16, emissive: '#adb8f9', emissiveIntensity: .38,
+      transparent: device.type !== 'mirror', opacity: .76,
     });
     const geometry = device.type === 'mirror' ? new THREE.BoxGeometry(.66, .69, .09) :
       device.type === 'prism' ? new THREE.CylinderGeometry(0, .48, .68, 3) : new THREE.BoxGeometry(.47, .70, .12);
@@ -101,7 +101,7 @@ export function buildExpansion(world: THREE.Group, level: Level, mark: Mark, alr
     const x = gx + Math.cos(angle) * radius;
     const z = gz + Math.sin(angle) * radius;
     const shaft = own(mesh(new THREE.CylinderGeometry(.23, .48, 2.5 + i * .45, 5),
-      material('#dcc6ff', '#ffc677'), world, x, gy + .7 + i * .19, z));
+      material('#ddd5ff', '#ffc677'), world, x, gy + .7 + i * .19, z));
     const crown = ornament(new THREE.OctahedronGeometry(.30), x, gy + 2.1 + i * .41, z);
     return { shaft, crown, height: crown.position.y };
   }) : [];
@@ -111,6 +111,20 @@ export function buildExpansion(world: THREE.Group, level: Level, mark: Mark, alr
       world, gx, gy + 3.2 + i * .65, gz));
     return ring;
   }) : [];
+
+  const links = level.finale ? (() => {
+    const coordinates = towers.flatMap(({ crown }, index) => {
+      const next = towers[(index + 1) % towers.length].crown.position;
+      return [...crown.position.toArray(), ...next.toArray()];
+    });
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(coordinates, 3));
+    const light = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
+      color: '#f3cb8b', transparent: true, opacity: 0, depthWrite: false,
+    }));
+    light.userData.ownMaterial = true;
+    world.add(light);
+    return light;
+  })() : undefined;
 
   let previous = '';
   let lastTime = 0;
@@ -162,6 +176,7 @@ export function buildExpansion(world: THREE.Group, level: Level, mark: Mark, alr
       crown.position.y = height + phase * .48;
       crown.rotation.y = phase * time;
     });
+    if (links) links.material.opacity = THREE.MathUtils.smoothstep(finaleClock, 1.55, 2.75) * .78;
     finalRings.forEach((ring, i) => {
       ring.rotation.set(Math.PI / 2 + i * .18, 0, time * (.5 - i * .13));
       ring.material.opacity = THREE.MathUtils.smoothstep(finaleClock, i * .25, .8 + i * .25) * .76;

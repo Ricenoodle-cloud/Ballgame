@@ -14,7 +14,9 @@
     "test:interface": "node --test tests/interface.test.cjs",
     "test:progression": "node --test tests/progression-browser.test.cjs",
     "test:customization": "node --test tests/customization-browser.test.cjs",
-    "test:expansion": "node --test tests/expansion-browser.test.cjs"
+    "test:expansion": "node --test tests/expansion-browser.test.cjs",
+    "package:offline": "node scripts/package-offline.cjs",
+    "test:release": "node --test tests/release-browser.test.cjs"
   },
   "devDependencies": {
     "@types/three": "0.160.0",

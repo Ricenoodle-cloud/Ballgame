@@ -11,6 +11,7 @@ import { createCustomization } from './customization.ts';
 import type { Slot } from '../character-customization/loadout.ts';
 import { createShop } from './shop.ts';
 import type { PurchaseResult } from '../shop/index.ts';
+import { glyph } from './icons.ts';
 
 type Screen = 'home' | 'game' | 'map' | 'journal' | 'shop' | 'appearance';
 type Panel = 'pause-menu' | 'settings-menu' | 'help-menu' | 'about-menu' | 'restart-menu' | 'tutorial-menu' | 'import-menu' | 'shop-confirm' | 'results';
@@ -320,6 +321,26 @@ export function createUi(actions: UiActions) {
   next.onclick = () => { if (actions.next()) clearDialogs(); };
   sound.onclick = actions.toggleSound;
   music.onclick = actions.toggleMusic;
+  element('restart').replaceChildren(glyph('replay'));
+  element('pause').replaceChildren(glyph('pause'));
+  element('game-map').querySelector('.emblem')?.replaceWith(glyph('map'));
+
+  const fullscreen = element<HTMLButtonElement>('fullscreen');
+  fullscreen.disabled = !document.fullscreenEnabled;
+  document.addEventListener('fullscreenchange', () => {
+    fullscreen.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+  });
+  fullscreen.onclick = async () => {
+    const message = element('fullscreen-notice');
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+      message.hidden = true;
+    } catch {
+      message.textContent = '当前窗口暂时无法进入全屏。';
+      message.hidden = false;
+    }
+  };
 
   for (const [key, id] of uiVolumes) {
     element<HTMLInputElement>(id).oninput = event => actions.settings({ [key]: (event.target as HTMLInputElement).valueAsNumber });
@@ -380,8 +401,9 @@ export function createUi(actions: UiActions) {
 
   function showSettings(settings: GameSettings) {
     sound.setAttribute('aria-pressed', String(!settings.soundEnabled));
-    sound.textContent = settings.soundEnabled ? '♪' : '♩';
+    sound.replaceChildren(glyph(settings.soundEnabled ? 'sound' : 'off'));
     music.setAttribute('aria-pressed', String(!settings.musicEnabled));
+    music.replaceChildren(glyph(settings.musicEnabled ? 'music' : 'off'));
     for (const [key, id] of uiVolumes) {
       const input = element<HTMLInputElement>(id);
       const value = Math.round(settings[key] * 100) + '%';
@@ -431,6 +453,7 @@ export function createUi(actions: UiActions) {
       awards.textContent = result?.awards.length ? `成就解锁 · ${result.awards.join('、')}` : '';
       awards.hidden = !awards.textContent;
       element('results-progress').textContent = `${LEVEL_IDS.filter(id => actions.profile().progress.levels[id]?.completed).length} / ${LEVELS.length}`;
+      element('results').dataset.finale = String(last);
       next.hidden = last;
       showPanel('results');
     },

@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#102b29">
+  <meta name="theme-color" content="#e9e8f6">
+  <meta name="description" content="沿着光穿过四章二十座浮空谜境，转动镜面、折出光谱，踏上星轨。">
   <title>光的旅程 · A Journey of Light</title>
 </head>
 <body data-screen="home">
@@ -12,7 +13,7 @@
     <div class="home-content">
       <div class="wordmark"><span class="emblem" aria-hidden="true"></span><span>A JOURNEY OF LIGHT</span></div>
       <h1>光的旅程</h1>
-      <p class="home-line">循着微光，穿过浮空的十重梦境。</p>
+      <p class="home-line">循着微光，穿过四章二十座浮空谜境。</p>
       <div class="home-actions">
         <button class="action primary" id="continue-game"><span>继续旅程<small id="continue-label"></small></span><span aria-hidden="true">→</span></button>
         <button class="action" id="start-new">开始新旅程<span aria-hidden="true">↗</span></button>
@@ -30,7 +31,7 @@
         <button class="text-button" id="open-about">游戏介绍与制作人员</button>
       </div>
     </div>
-    <div class="art-caption" aria-hidden="true"><i></i> 浮光之境</div>
+
   </main>
 
   <div id="game-hud" hidden>
@@ -40,9 +41,15 @@
       <p id="puzzle-readout"></p><div id="puzzle-switches"></div>
       <details><summary>关卡提示</summary><p id="puzzle-hint"></p></details>
     </aside>
+    <aside id="keyboard-panel" hidden aria-label="键盘选点">
+      <p>方向键切换，Enter 行动。K 收起。</p>
+      <div><button id="keyboard-prev" class="text-button" aria-label="上一个目标">←</button><button id="keyboard-target" class="action primary"></button><button id="keyboard-next" class="text-button" aria-label="下一个目标">→</button></div>
+    </aside>
+    <div id="keyboard-marker" hidden aria-hidden="true"></div>
     <footer class="game-footer">
       <button id="game-map" class="hud-map"><span class="emblem" aria-hidden="true"></span><span>章节地图<small id="chapter-progress"></small></span></button>
       <nav aria-label="关卡控制">
+        <button id="keyboard-toggle" title="键盘选点 (K)" aria-label="键盘选点" aria-expanded="false"></button>
         <button id="music" title="背景音乐" aria-label="开关背景音乐" aria-pressed="false">♫</button>
         <button id="sound" title="全部声音" aria-label="开关全部声音" aria-pressed="false">♪</button>
         <button id="restart" title="重玩关卡" aria-label="重玩关卡">↻</button>
@@ -221,6 +228,7 @@
       <label class="switch-line">额外装饰特效<input id="cosmetic-effects" type="checkbox" role="switch"></label>
       <label class="switch-line">误触振动<input id="vibration" type="checkbox" role="switch"></label>
     </div>
+    <button id="fullscreen" class="action" type="button">全屏</button><p id="fullscreen-notice" role="status" hidden></p>
     <div class="panel-actions"><button class="action" data-command="help">操作说明</button><button class="text-button back" data-command="back">← 返回</button></div>
   </dialog>
 
@@ -242,7 +250,7 @@
 
   <dialog id="about-menu" aria-labelledby="about-title">
     <p class="eyebrow">ABOUT THE JOURNEY</p><h2 id="about-title">关于光的旅程</h2>
-    <p>一款关于连结与回望的 3D 解谜游戏。沿浮空石阶前行，用转桥、升降台和光板，为小旅人接起通往终点的路。</p>
+    <p>一款关于连结与回望的 3D 解谜游戏。沿浮空石阶前行，用桥梁、光板、反射镜和棱镜接通光路，再乘浮岛踏上星轨。</p>
     <dl class="credits"><div><dt>原作与项目</dt><dd>Ricenoodle-cloud</dd></div><div><dt>图形引擎</dt><dd>Three.js</dd></div><div><dt>音乐与音效</dt><dd>游戏内实时合成</dd></div></dl>
     <button class="action" data-command="back">返回</button>
   </dialog>

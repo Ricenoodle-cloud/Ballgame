@@ -2,7 +2,7 @@ name: Light Journey Windows EXE
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, light-journey/final-release]
     paths:
       - 'light-journey/**'
       - '.github/workflows/light-journey-windows.yml'
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install web build dependencies
         working-directory: light-journey
         run: npm ci --no-audit --no-fund
@@ -29,37 +29,38 @@ jobs:
         run: npm run build:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Verify real renderer music and sound signals
+      - name: Test the Windows x64 portable application offline
         shell: pwsh
         run: |
-          $report = Join-Path $env:RUNNER_TEMP 'light-journey-audio.json'
-          $test = Start-Process -FilePath 'release/win-unpacked/Light Journey.exe' -ArgumentList "--audio-self-test=$report" -PassThru
-          if (!$test.WaitForExit(60000)) { $test.Kill(); throw 'Audio self-test timed out' }
-          if (!(Test-Path $report)) { throw 'Audio report missing' }
-          Get-Content $report
-          Copy-Item $report release/audio-test.json
-          $result = Get-Content $report -Raw | ConvertFrom-Json
-          if ($test.ExitCode -ne 0 -or !$result.pass) { throw 'Renderer diagnostics failed' }
+          $portable = Resolve-Path release/Light-Journey-Windows.exe
+          if ((Get-Item $portable).Length -lt 10000000) { throw 'EXE unexpectedly small' }
+          $profile = Join-Path $env:RUNNER_TEMP 'light-journey-portable-profile'
           $webHash = (Get-FileHash ../dist/web/index.html -Algorithm SHA256).Hash.ToLowerInvariant()
           $stagedHash = (Get-FileHash app/index.html -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($result.sha256 -ne $webHash -or $stagedHash -ne $webHash) { throw 'Desktop renderer does not match the web production build' }
-      - name: Verify packaged game and executable
-        shell: pwsh
-        run: |
-          if (!(Test-Path release/Light-Journey-Windows.exe)) { throw 'EXE missing' }
-          if ((Get-Item release/Light-Journey-Windows.exe).Length -lt 10000000) { throw 'EXE unexpectedly small' }
-          $exe = Start-Process -FilePath release/Light-Journey-Windows.exe -PassThru
-          Start-Sleep -Seconds 18
-          $exe.Refresh()
-          if ($exe.HasExited) { throw 'Portable EXE exited during smoke check' }
-          Get-Process | Where-Object { $_.ProcessName -like '*Light*Journey*' } | Stop-Process -Force -ErrorAction SilentlyContinue
-          Stop-Process -Id $exe.Id -Force -ErrorAction SilentlyContinue
-          (Get-FileHash release/Light-Journey-Windows.exe -Algorithm SHA256).Hash | Set-Content release/SHA256.txt
+          if ($stagedHash -ne $webHash) { throw 'Web and staged HTML differ' }
+          foreach ($attempt in @('first-start', 'second-start')) {
+            $report = Join-Path (Resolve-Path release) "$attempt.json"
+            $screenshot = Join-Path (Resolve-Path release) "$attempt.png"
+            $arguments = @("--audio-self-test=`"$report`"", "--user-data-dir=`"$profile`"", "--release-screenshot=`"$screenshot`"", '--release-check')
+            if ($attempt -eq 'second-start') { $arguments += '--verify-reopen' }
+            $test = Start-Process -FilePath $portable -ArgumentList $arguments -PassThru
+            if (!$test.WaitForExit(90000)) { $test.Kill(); throw "Portable application timed out on $attempt" }
+            if (!(Test-Path $report)) { throw "Missing renderer report for $attempt" }
+            Get-Content $report
+            $result = Get-Content $report -Raw | ConvertFrom-Json
+            if ($test.ExitCode -ne 0 -or !$result.pass -or $result.sha256 -ne $webHash) { throw "Portable diagnostics failed on $attempt" }
+            if ($result.platform -ne 'win32' -or $result.arch -ne 'x64') { throw 'Unexpected platform or architecture' }
+          }
+          (Get-FileHash $portable -Algorithm SHA256).Hash | Set-Content release/SHA256.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Light-Journey-Windows
           path: |
             light-journey/desktop/release/Light-Journey-Windows.exe
             light-journey/desktop/release/SHA256.txt
-            light-journey/desktop/release/audio-test.json
+            light-journey/desktop/release/first-start.json
+            light-journey/desktop/release/second-start.json
+            light-journey/desktop/release/first-start.png
+            light-journey/desktop/release/second-start.png
             light-journey/desktop/app/index.html

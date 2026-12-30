@@ -34,12 +34,14 @@ export function buildPlayer(world: THREE.Group, palette: Palette, start: Positio
   const appearance = createAppearance(actor, body, [robe, hood]);
   let walkTime = 0;
   let stepClock = 0;
+  const target = new THREE.Vector3();
+  const delta = new THREE.Vector3();
 
   function walk(travel: Travel, pos: (node: string) => Position, dt: number,
     onStep: () => void, onArrival: () => void) {
     if (travel.moving) {
-      const target = new THREE.Vector3(...pos(travel.route[0]));
-      const delta = target.clone().sub(actor.position);
+      target.set(...pos(travel.route[0]));
+      delta.subVectors(target, actor.position);
       const distance = delta.length();
       body.rotation.y = Math.atan2(delta.x, delta.z);
       walkTime += dt * 12;

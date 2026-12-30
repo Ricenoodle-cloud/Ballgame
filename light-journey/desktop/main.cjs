@@ -9,14 +9,29 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const reportPrefix = '--audio-self-test=';
 const testPath = process.argv.find(argument => argument.startsWith(reportPrefix))?.slice(reportPrefix.length);
 const blockedRequests = [];
+const releaseTest = Boolean(testPath && process.argv.includes('--release-check'));
+const reopenTest = Boolean(releaseTest && process.argv.includes('--verify-reopen'));
+const screenshot = process.argv.find(argument => argument.startsWith('--release-screenshot='))?.slice('--release-screenshot='.length);
 
 function writeReport(result) {
   fs.writeFileSync(testPath, JSON.stringify(result, null, 2));
   app.exit(result.pass ? 0 : 1);
 }
 
+async function verifyWindow(win) {
+  win.setSize(960, 640);
+  const size = win.getSize();
+  win.setFullScreen(true);
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const fullScreen = win.isFullScreen();
+  win.setFullScreen(false);
+  await new Promise(resolve => setTimeout(resolve, 500));
+  return { size, fullScreen, restored: !win.isFullScreen() };
+}
+
 async function verifyAudio(win, entry, consoleErrors) {
   try {
+    const windowCheck = releaseTest ? await verifyWindow(win) : null;
     const result = await win.webContents.executeJavaScript(`(async () => {
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
       for (let tries = 0; tries < 40 && !window.__LIGHT__; tries++) await wait(50);
@@ -35,6 +50,11 @@ async function verifyAudio(win, entry, consoleErrors) {
         }
         return max;
       }
+      const release = ${releaseTest};
+      const reopen = ${reopenTest};
+      const key = 'light-journey-profile';
+      const previous = JSON.parse(localStorage.getItem(key));
+      const reopened = !reopen || (previous.player.displayName === 'Windows 验收旅人' && previous.settings.masterVolume === .4);
       const canvas = document.querySelector('canvas');
       const chapter = document.querySelector('#chapter').textContent;
       const launchPlayer = game.player;
@@ -61,22 +81,45 @@ async function verifyAudio(win, entry, consoleErrors) {
       await wait(350);
       const mutedRms = await peak(550);
       audio.master.disconnect(analyser);
+      let saved = true;
+      if (release) {
+        document.querySelector('#pause').click();
+        document.querySelector('#pause-menu [data-command="home"]').click();
+        document.querySelector('#home [data-journal="profile"]').click();
+        document.querySelector('#player-name').value = 'Windows 验收旅人';
+        document.querySelector('#name-form').requestSubmit();
+        document.querySelector('#journal-back').click();
+        document.querySelector('#home [data-command="settings"]').click();
+        const volume = document.querySelector('#volume');
+        volume.value = '0.4';
+        volume.dispatchEvent(new Event('input'));
+        document.querySelector('#settings-menu [data-command="back"]').click();
+        const archive = JSON.parse(localStorage.getItem(key));
+        saved = archive.player.displayName === 'Windows 验收旅人' && archive.settings.masterVolume === .4;
+      }
       return {
+        offline: !navigator.onLine, reopened, saved,
         revision, chapters: LEVELS.length, chapter, player: launchPlayer, selectionWorked,
         canvas: Boolean(canvas?.width && canvas?.height),
         state: audio.ctx.state, pianoRms, sfxRms, mutedRms, lastError: audio.lastError
       };
     })()`);
+    if (screenshot) fs.writeFileSync(screenshot, (await win.webContents.capturePage()).toPNG());
+    const windowPassed = !releaseTest || (windowCheck.size.join() === '960,640' &&
+      windowCheck.fullScreen && windowCheck.restored && result.offline && result.reopened && result.saved);
     const sameEntry = win.webContents.getURL().split('?')[0] === pathToFileURL(entry).href;
     writeReport({
       ...result,
+      window: windowCheck,
+      platform: process.platform,
+      arch: process.arch,
       electron: process.versions.electron,
       entry,
       sameEntry,
       sha256: createHash('sha256').update(fs.readFileSync(entry)).digest('hex'),
       blockedRequests,
       consoleErrors,
-      pass: sameEntry && result.revision === '160' && result.chapters === 20 && result.canvas &&
+      pass: windowPassed && sameEntry && result.revision === '160' && result.chapters === 20 && result.canvas &&
         result.selectionWorked && result.player === 's' && result.state === 'running' &&
         result.pianoRms > .0001 && result.sfxRms > .0001 && result.mutedRms < .0001 &&
         blockedRequests.length === 0 && consoleErrors.length === 0,
@@ -115,7 +158,10 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+    callback(permission === 'fullscreen' && contents.getURL().startsWith('file:'));
+  });
+  if (releaseTest) session.defaultSession.enableNetworkEmulation({ offline: true });
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     ({ url }, callback) => {
       if (testPath) blockedRequests.push(url);

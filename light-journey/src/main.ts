@@ -5,6 +5,8 @@ import { Session } from './core/session.ts';
 import { LEVEL_IDS, LEVELS } from './levels/index.ts';
 import { browserPlatform } from './platform/index.ts';
 import { createGameScene } from './scenes/game-scene.ts';
+import type { Hit } from './scenes/picking.ts';
+import { createKeyboardNavigation } from './ui/keyboard.ts';
 import { normalizeSettings } from './settings/index.ts';
 import type { GameSettings } from './settings/index.ts';
 import { createSaveStore } from './storage/index.ts';
@@ -21,12 +23,17 @@ import './ui/journal.css';
 import './ui/shop.css';
 import './ui/customization.css';
 import './ui/expansion.css';
+import './ui/finish.css';
+import symbols from './assets/icons/symbols.svg?raw';
+import journeyIcon from './assets/icons/journey.svg?inline';
 import { expansionHud } from './ui/expansion.ts';
 import { activeEquipment, changeAppearance } from './character-customization/loadout.ts';
 import { settleRewards } from './economy/rewards.ts';
 import { buyProduct } from './shop/index.ts';
 
 function bootstrap() {
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: journeyIcon }));
+  document.body.insertAdjacentHTML('afterbegin', symbols);
   const platform = browserPlatform();
   const store = createSaveStore(platform.storage);
   let profile = store.load();
@@ -127,7 +134,7 @@ function bootstrap() {
     if (profile.settings.vibration) platform.vibrate();
   }
 
-  const view = createGameScene(hit => {
+  function handleHit(hit: Hit | undefined) {
     if (!ui.inGame || session.paused || session.transitioning) return;
     void audio.unlock();
     if (!hit) {
@@ -149,6 +156,14 @@ function bootstrap() {
       ok = game.move(hit.node);
     }
     if (!ok && game.lastError !== 'busy') rejectPointer();
+  }
+
+  const view = createGameScene(handleHit);
+  const keyboard = createKeyboardNavigation({
+    game,
+    enabled: () => ui.inGame && !session.paused && !session.transitioning && !game.complete,
+    project: node => view.project(game, node),
+    activate: handleHit,
   });
 
   const refreshPuzzle = expansionHud(index => {
@@ -286,15 +301,18 @@ function bootstrap() {
     const elapsed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(elapsed, .05);
     last = now;
+    keyboard.refresh();
+    if (document.hidden) return;
     if (ui.inAppearance) {
-      if (!document.hidden) ui.tickAppearance(dt);
+      ui.tickAppearance(dt);
       return;
     }
     if (!ui.inGame) {
       view.renderMenu(dt);
       return;
     }
-    if (!session.paused && !document.hidden) {
+    const active = !session.paused;
+    if (active) {
       if (!game.complete) countPlay(elapsed);
       session.tick(dt, elapsed);
       view.tick(game, dt, () => audio.play('step'), () => game.arrive());
@@ -302,7 +320,7 @@ function bootstrap() {
       session.finishFrame(dt);
     }
     refreshPuzzle(game, Boolean(profile.progress.crystals[LEVEL_IDS[game.index]]));
-    view.render();
+    view.render(active);
   }
   requestAnimationFrame(frame);
 
@@ -312,6 +330,7 @@ function bootstrap() {
     LEVELS, audio, music, revision: REVISION,
     get elapsed() { return session.elapsed; },
     appearance: view.inspectAppearance,
+    renderStats: view.inspectRenderer,
     project: (id: string) => view.project(game, id),
   } });
 }

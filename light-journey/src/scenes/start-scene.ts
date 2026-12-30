@@ -3,26 +3,26 @@ import { mesh, ring } from './geometry.ts';
 
 export function createTitleScene(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#102a2b');
-  scene.fog = new THREE.FogExp2('#102a2b', .016);
+  scene.background = new THREE.Color('#d5e3f7');
+  scene.fog = new THREE.FogExp2('#d5e3f7', .016);
   const camera = new THREE.OrthographicCamera();
   const shrine = new THREE.Group();
   scene.add(shrine);
-  const hemisphere = new THREE.HemisphereLight('#e6fff0', '#426163', 2.2);
+  const hemisphere = new THREE.HemisphereLight('#fff6eb', '#7775aa', 2.2);
   scene.add(hemisphere);
-  const key = new THREE.DirectionalLight('#ffe3ad', 3.8);
+  const key = new THREE.DirectionalLight('#fff0ce', 3.55);
   key.position.set(-4, 9, 6);
   scene.add(key);
-  const rim = new THREE.DirectionalLight('#8fddd5', 1.4);
+  const rim = new THREE.DirectionalLight('#a4caff', 2.2);
   rim.position.set(5, 2, -8);
   scene.add(rim);
 
-  const stone = new THREE.MeshStandardMaterial({ color: '#86a7a0', roughness: .78 });
-  const edge = new THREE.MeshStandardMaterial({ color: '#426a6d', roughness: .87, flatShading: true });
-  const gold = new THREE.MeshBasicMaterial({ color: '#f3cd85' });
-  const ornament = new THREE.MeshStandardMaterial({ color: '#fae0a7', emissive: '#8d642d', emissiveIntensity: .65 });
+  const stone = new THREE.MeshStandardMaterial({ color: '#c9d9ee', roughness: .78 });
+  const edge = new THREE.MeshStandardMaterial({ color: '#7f8db7', roughness: .87, flatShading: true });
+  const gold = new THREE.MeshBasicMaterial({ color: '#d7a45c' });
+  const ornament = new THREE.MeshStandardMaterial({ color: '#fae0a7', emissive: '#a7784a', emissiveIntensity: .65 });
   const crystalMaterial = new THREE.MeshStandardMaterial({
-    color: '#f4ddb0', emissive: '#e59c43', emissiveIntensity: .48, flatShading: true, roughness: .23,
+    color: '#b7c9ff', emissive: '#a28bea', emissiveIntensity: .36, flatShading: true, roughness: .16, metalness: .18,
   });
 
   function island(x: number, z: number, height: number, size: number, central = false) {
@@ -42,6 +42,14 @@ export function createTitleScene(renderer: THREE.WebGLRenderer) {
   ring(base, 1.8, .16, gold);
   const crystal = mesh(new THREE.OctahedronGeometry(1.19), crystalMaterial, base, 0, 1.7, 0);
   crystal.scale.set(.79, 1.4, .79);
+  const facets = new THREE.MeshStandardMaterial({
+    color: '#e1d8ff', emissive: '#ac91da', emissiveIntensity: .26,
+    roughness: .18, metalness: .22, flatShading: true,
+  });
+  for (const [x, z, height] of [[-.65, .9, .67], [.7, .74, .51], [.55, -.73, .8]]) {
+    const shard = mesh(new THREE.ConeGeometry(.2, height, 5), facets, base, x, .28 + height / 2, z);
+    shard.rotation.z = x * -.25;
+  }
   const inner = new THREE.Group();
   base.add(inner);
   const upright = mesh(new THREE.TorusGeometry(1.68, .027, 6, 96), ornament, inner, 0, 1.48, 0);
@@ -82,7 +90,7 @@ export function createTitleScene(renderer: THREE.WebGLRenderer) {
   const starGeometry = new THREE.BufferGeometry();
   starGeometry.setAttribute('position', new THREE.BufferAttribute(stars, 3));
   const constellations = new THREE.Points(starGeometry,
-    new THREE.PointsMaterial({ color: '#e0ce99', size: .045, transparent: true, opacity: .72 }));
+    new THREE.PointsMaterial({ color: '#706199', size: .045, transparent: true, opacity: .72 }));
   scene.add(constellations);
 
   let time = 0;

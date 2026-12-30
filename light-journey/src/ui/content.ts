@@ -17,7 +17,7 @@ const descriptions: Partial<Record<LevelId, string>> = {
 export const describeLevel = (id: LevelId) => descriptions[id] ?? LEVELS[LEVEL_IDS.indexOf(id)].hint;
 
 export const guide = [
-  { symbol: '·', title: '点击节点，沿路前行', text: '点击或轻触相连的石阶，小旅人会沿着道路走到那里。遇到断路时，先看看附近的机关。' },
+  { symbol: '·', title: '点击节点，沿路前行', text: '点击或轻触相连的石阶，小旅人会沿着道路走到那里。也可按 K 开启键盘选点，用方向键切换、Enter 确认。遇到断路时，先看看附近的机关。' },
   { symbol: '↻', title: '旋转桥梁，接通道路', text: '点击桥面或圆形桥座，改变桥的方向。小旅人站在转桥中心时，先离开桥再转动它。' },
   { symbol: '↕', title: '借助升降台改变高度', text: '点击可到达的升降平台先走上去，再点平台升降。到达合适的高度后，点击相连的踏脚石离开。' },
   { symbol: '◇', title: '踏上光板，切换光门', text: '光板在小旅人踏上时触发。离开后再踩一次会切换回去。有些光门需要多块光板同时点亮。' },

@@ -59,6 +59,11 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
   let area = 8.5;
   let expansion: ReturnType<typeof buildExpansion> | undefined;
   let deny = 0;
+  let lowQuality = false;
+  let needsFrame = true;
+  let menuTime = 0;
+  const eyeOffset = new THREE.Vector3();
+  const finaleBlue = new THREE.Color('#cae4ff');
 
   function resize() {
     const aspect = innerWidth / innerHeight;
@@ -71,6 +76,7 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     camera.far = 100;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    needsFrame = true;
   }
   window.addEventListener('resize', resize);
   canvas.addEventListener('pointermove', event => {
@@ -101,10 +107,11 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
 
   function load(state: SceneFrame, crystalSaved = false) {
     if (world) {
+      effects.dispose();
       player.actor.removeFromParent();
       scene.remove(world);
       world.traverse(object => {
-        if (!(object instanceof THREE.Mesh)) return;
+        if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments)) return;
         object.geometry.dispose();
         if (object.userData.ownMaterial) (object.material as THREE.Material).dispose();
       });
@@ -136,10 +143,14 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     scene.background = new THREE.Color(level.chapter === 'stars' ? '#282c53' : level.chapter ? '#dfe7ee' : '#e8e9e7');
     const fogColor = level.chapter === 'stars' ? '#32355b' : level.chapter ? '#dfe7ee' : '#e8e9e7';
     scene.fog = new THREE.Fog(fogColor, level.finale ? 38 : 28, level.finale ? 88 : 65);
+    sun.color.set(level.chapter === 'stars' ? '#fff2d7' : level.chapter ? '#f4f6ff' : '#fff9e9');
+    sun.intensity = level.chapter ? 2.62 : 3;
     area = level.finale ? 13.7 : level.chapter ? 9.9 : 8.5;
     if (player) player.reset(group, pos(state, state.player));
     else player = buildPlayer(group, palette, pos(state, state.player));
-    effects = buildEffects(group, gold);
+    effects = buildEffects(group, gold, lowQuality);
+    effects.configure(lowQuality, renderer.getPixelRatio());
+    effects.update(0, time, false);
 
     const points = Object.values(level.nodes);
     const xs = points.map(point => point[0]);
@@ -163,12 +174,11 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     expansion?.(state.states, time, state.foundCrystal, state.complete ? state.clock : 0, ferry);
     deny = Math.max(0, deny - dt);
     const amplitude = deny * .32;
-    camera.position.copy(center).add(new THREE.Vector3(
-      12 + Math.sin(time * 91) * amplitude, 15 + Math.cos(time * 77) * amplitude, 18,
-    ));
+    eyeOffset.set(12 + Math.sin(time * 91) * amplitude, 15 + Math.cos(time * 77) * amplitude, 18);
+    camera.position.copy(center).add(eyeOffset);
     if (state.level.finale && state.complete) {
       const reveal = THREE.MathUtils.smoothstep(state.clock, .2, 2.8);
-      camera.position.add(new THREE.Vector3(3 * reveal, 1.8 * reveal, -3.8 * reveal));
+      camera.position.add(eyeOffset.set(3 * reveal, 1.8 * reveal, -3.8 * reveal));
     }
     camera.lookAt(center);
     effects.update(dt, time, state.complete);
@@ -177,18 +187,36 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
   function showCompletion(state: SceneFrame) {
     player.rise(pos(state, state.player)[1] + Math.sin(Math.min(state.clock, 1.5) / 1.5 * Math.PI / 2) * .7);
     lamp.intensity = 9 + Math.sin(time * 7) * 2;
-    lamp.color.setHSL((time * .18) % 1, .65, .7);
+    if (state.level.finale) {
+      lamp.color.set('#ffd491').lerp(finaleBlue, THREE.MathUtils.smoothstep(state.clock, .45, 2.55));
+    } else lamp.color.setHSL((time * .18) % 1, .65, .7);
   }
 
   return {
     load, tick, pos, showCompletion,
-    setAppearance(equipment: Equipment, effects: boolean) { player.appearance.apply(equipment, effects); },
-    inspectAppearance: () => player.appearance.inspect(),
-    render: () => renderer.render(scene, camera),
-    renderMenu(dt: number) {
-      renderTitle ??= createTitleScene(renderer);
-      renderTitle(dt);
+    setAppearance(equipment: Equipment, effects: boolean) {
+      player.appearance.apply(equipment, effects);
+      needsFrame = true;
     },
+    inspectAppearance: () => player.appearance.inspect(),
+    render(active: boolean) {
+      if (active || needsFrame) renderer.render(scene, camera);
+      needsFrame = false;
+      menuTime = 0;
+    },
+    renderMenu(dt: number) {
+      menuTime += dt;
+      if (!renderTitle || menuTime >= 1 / 30) {
+        renderTitle ??= createTitleScene(renderer);
+        renderTitle(menuTime);
+        needsFrame = true;
+        menuTime = 0;
+      }
+    },
+    inspectRenderer: () => ({
+      geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+      calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+    }),
     shake: () => { deny = .35; },
     sparkle: (position: Position, kind: Spark) => effects.sparkle(position, kind),
     winSparkle() {
@@ -197,7 +225,9 @@ export function createGameScene(onHit: (hit: Hit | undefined) => void) {
     },
     setQuality(quality: 'standard' | 'performance') {
       const standard = quality === 'standard';
+      lowQuality = !standard;
       renderer.setPixelRatio(standard ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1) * .85);
+      effects?.configure(lowQuality, renderer.getPixelRatio());
       const shadowSize = standard ? 2048 : 1024;
       if (sun.shadow.mapSize.x !== shadowSize) {
         sun.shadow.mapSize.set(shadowSize, shadowSize);
