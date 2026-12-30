@@ -32,7 +32,9 @@ jobs:
           zip -q -r ../Light-Journey-Windows.zip release app
           unzip -tq ../Light-Journey-Windows.zip
       - name: Attach downloads to the draft release
-        run: |
-          gh release upload "$RELEASE_TAG" +            verified/release/Light-Journey-Windows.exe Light-Journey-Windows.zip verified/release/SHA256.txt +            --repo "$GITHUB_REPOSITORY"
+        run: >-
+          gh release upload "$RELEASE_TAG"
+          verified/release/Light-Journey-Windows.exe Light-Journey-Windows.zip verified/release/SHA256.txt
+          --repo "$GITHUB_REPOSITORY"
       - name: Publish without changing the repository's latest release
         run: gh release edit "$RELEASE_TAG" --draft=false --latest=false --repo "$GITHUB_REPOSITORY"
