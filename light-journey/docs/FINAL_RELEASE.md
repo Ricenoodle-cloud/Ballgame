@@ -10,7 +10,7 @@
 | 独立分支 | [GitHub light-journey/final-release](https://github.com/Ricenoodle-cloud/Ballgame/tree/light-journey/final-release) |
 | 完整源代码 | `release/Light-Journey-Source.zip` |
 | 离线 ZIP | `release/Light-Journey-Offline.zip`，内附启动脚本与说明 |
-| Windows 便携 EXE | `release/windows/Light-Journey-Windows.exe`，附 Windows Runner 诊断与校验值 |
+| Windows 便携 EXE | [直接下载 EXE](https://github.com/Ricenoodle-cloud/Ballgame/releases/download/light-journey-v2.0.0/Light-Journey-Windows.exe) · [备用 ZIP](https://github.com/Ricenoodle-cloud/Ballgame/releases/download/light-journey-v2.0.0/Light-Journey-Windows.zip) · [校验值](https://github.com/Ricenoodle-cloud/Ballgame/releases/download/light-journey-v2.0.0/SHA256.txt) |
 | 展示截图 | `release/screenshots/` |
 | 操作与设计资料 | [操作说明](PLAY.md) · [游戏设计](GAME_DESIGN.md) · [技术架构](ARCHITECTURE.md) · [二十关](LEVELS.md) · [新机关](../EXPANSION_MECHANISMS.md) · [美术资源](ART_ASSETS.md) |
 
